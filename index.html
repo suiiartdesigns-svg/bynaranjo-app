@@ -1,0 +1,1870 @@
+<!DOCTYPE html>
+<html lang="es" style="--bg: #0f172a; --bg-soft: #1e293b; --primary: #ea580c; --primary-dark: #c2410c; --primary-soft: #fff7ed; --accent: #fb923c;"><head><script data-bard-client-injected="true">
+  document.addEventListener('input', (event) => {
+    if (event.target && (event.target.isContentEditable || event.target.hasAttribute('contenteditable'))) {
+      const clonedDoc = document.cloneNode(true);
+      const injectedScripts = clonedDoc.querySelectorAll('[data-bard-client-injected="true"]');
+      injectedScripts.forEach(el => el.remove());
+      window.parent.postMessage({
+        type: 'inlineEdit',
+        html: '<!DOCTYPE html>\n' + clonedDoc.documentElement.outerHTML
+      }, '*');
+    }
+  });
+</script><script data-bard-client-injected="true">(function(){'use strict';window.addEventListener("message",a=>{a.data&&a.data.type==="SUPPLEMENTAL_DATA_UPDATE"&&window.dispatchEvent(new CustomEvent("supplementaldataupdate",{detail:a.data.data}))});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const SCROLL_KEYS = new Set([
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+    ' ', 'Spacebar', 'PageUp', 'PageDown', 'Home', 'End',
+  ]);
+  const HORIZONTAL_KEYS = new Set(['ArrowLeft', 'ArrowRight']);
+
+  function isTextEntryTarget(target) {
+    if (!target) return false;
+    const tagName = target.tagName;
+    return tagName === 'INPUT' || tagName === 'TEXTAREA' ||
+        tagName === 'SELECT' || target.isContentEditable === true;
+  }
+
+  // An element absorbs the key only if it both overflows on the axis being
+  // scrolled and is configured to scroll on that axis. The cheap dimension
+  // test runs first because getComputedStyle forces a style recalc, and this
+  // runs on every keypress. Each axis is read from its own longhand: the
+  // 'overflow' shorthand serializes as two values when the axes differ, which
+  // is the common 'overflow-x: hidden; overflow-y: auto' pane.
+  function canScroll(node, horizontal) {
+    const overflows = horizontal ? node.scrollWidth > node.clientWidth
+                                 : node.scrollHeight > node.clientHeight;
+    if (!overflows) return false;
+    const style = window.getComputedStyle(node);
+    const overflow = horizontal ? style.overflowX : style.overflowY;
+    return overflow === 'auto' || overflow === 'scroll';
+  }
+
+  // Walks up from the event target so nested scrollers keep their behavior.
+  // <body> is included because pages that pin the root height make it the
+  // scroll container.
+  function hasScrollableAncestor(target, horizontal) {
+    let node = target;
+    while (node && node !== document.documentElement) {
+      if (canScroll(node, horizontal)) return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  function rootCanScroll(horizontal) {
+    const scroller = document.scrollingElement || document.documentElement;
+    if (!scroller) return false;
+    // Tolerate a pixel of rounding so subpixel layouts do not look scrollable.
+    return horizontal ? scroller.scrollWidth > window.innerWidth + 1
+                      : scroller.scrollHeight > window.innerHeight + 1;
+  }
+
+  window.addEventListener('keydown', function(event) {
+    if (!SCROLL_KEYS.has(event.key)) return;
+    if (event.defaultPrevented) return;
+    // Alt and Meta turn arrows into browser history navigation, and Ctrl is
+    // reserved for shortcuts, so none of them are scroll intent.
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+
+    const target = event.target;
+    if (isTextEntryTarget(target)) return;
+
+    // Anything that can still absorb the scroll gets to keep it.
+    const horizontal = HORIZONTAL_KEYS.has(event.key);
+    if (rootCanScroll(horizontal)) return;
+    if (hasScrollableAncestor(target, horizontal)) return;
+
+    event.preventDefault();
+  }, {capture: true, passive: false});
+})();</script><script data-bard-client-injected="true">
+let realOriginalGetUserMedia = null;
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  realOriginalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+}
+
+(function() {
+  if (navigator.mediaDevices && navigator.mediaDevices.__proto__) {
+    try {
+      Object.defineProperty(navigator.mediaDevices.__proto__, 'getUserMedia', {
+        get: function() {
+          return undefined; // Or throw an error
+        },
+        configurable: false
+      });
+    } catch (error) {
+      console.error("Error defining prototype getter:", error);
+    }
+  }
+})();
+
+(function() {
+  const pendingMediaResolvers = {};
+  let nextMediaPromiseId = 0;
+
+  function requestMediaPermissions(constraints) {
+    const mediaPromiseId = nextMediaPromiseId++;
+    const promise = new Promise((resolve, reject) => {
+      pendingMediaResolvers[mediaPromiseId] = (granted) => {
+        delete pendingMediaResolvers[mediaPromiseId];
+        resolve(granted);
+      };
+    });
+
+    window.parent.postMessage({
+      type: 'requestMediaPermission',
+      constraints: constraints,
+      promiseId: mediaPromiseId,
+    }, '*');
+
+    return promise;
+  }
+
+  let originalGetUserMedia = realOriginalGetUserMedia;
+
+  function interceptGetUserMedia() {
+    if (navigator.mediaDevices) {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: function(constraints) {
+          return requestMediaPermissions(constraints).then((granted) => {
+            if (granted) {
+              if (originalGetUserMedia) {
+                return originalGetUserMedia(constraints);
+              } else {
+                throw new Error("Original getUserMedia not available.");
+              }
+            } else {
+              throw new DOMException('Permission denied', 'NotAllowedError');
+            }
+          });
+        },
+        writable: false,
+        configurable: false
+      });
+    }
+  }
+
+  interceptGetUserMedia();
+
+  const observer = new MutationObserver(function(mutationsList, observer) {
+    for (const mutation of mutationsList) {
+      if (mutation.type === 'reconfigured' && mutation.name === 'getUserMedia' && mutation.object === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'attributes' && mutation.attributeName === 'getUserMedia' && mutation.target === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'childList' && mutation.addedNodes) {
+        mutation.addedNodes.forEach(node => {
+          if (node === navigator.mediaDevices) {
+            interceptGetUserMedia();
+          }
+        });
+      }
+    }
+  });
+
+  function interceptSpeechRecognition() {
+    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+      return;
+    }
+
+    const OriginalSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    const SpeechRecognitionWrapper = function(...args) {
+      const recognizer = new OriginalSpeechRecognition(...args);
+      const originalStart = recognizer.start.bind(recognizer);
+
+      recognizer.start = function() {
+        requestMediaPermissions({ audio: true }).then(granted => {
+          if (granted) {
+            originalStart();
+          } else {
+            const errorEvent = new SpeechRecognitionErrorEvent('error');
+            errorEvent.error = 'not-allowed'; // This is the standard error for permission denial.
+            recognizer.dispatchEvent(errorEvent);
+          }
+        });
+      };
+
+      return recognizer;
+    };
+
+    SpeechRecognitionWrapper.prototype = OriginalSpeechRecognition.prototype;
+    SpeechRecognitionWrapper.prototype.constructor = SpeechRecognitionWrapper;
+
+    if (window.SpeechRecognition) {
+      window.SpeechRecognition = SpeechRecognitionWrapper;
+    }
+    if (window.webkitSpeechRecognition) {
+      window.webkitSpeechRecognition = SpeechRecognitionWrapper;
+    }
+  }
+
+  interceptSpeechRecognition();
+
+  window.addEventListener('message', function(event) {
+    if (event.data) {
+      if (event.data.type === 'resolveMediaPermission') {
+        const { promiseId, granted } = event.data;
+        if (pendingMediaResolvers[promiseId]) {
+          pendingMediaResolvers[promiseId](granted);
+        }
+      }
+    }
+  });
+
+})();</script><script ws-interception-config="{&quot;parentOrigin&quot;:&quot;https://gemini.google.com&quot;,&quot;proxiedDomains&quot;:[]}" data-bard-client-injected="true">(function(){'use strict';var u=typeof Object.defineProperties=="function"?Object.defineProperty:function(b,d,e){if(b==Array.prototype||b==Object.prototype)return b;b[d]=e.value;return b};function v(b){b=["object"==typeof globalThis&&globalThis,b,"object"==typeof window&&window,"object"==typeof self&&self,"object"==typeof global&&global];for(var d=0;d<b.length;++d){var e=b[d];if(e&&e.Math==Math)return e}throw Error("Cannot find global object");}var w=v(this);
+function y(b,d){if(d)a:{var e=w;b=b.split(".");for(var h=0;h<b.length-1;h++){var k=b[h];if(!(k in e))break a;e=e[k]}b=b[b.length-1];h=e[b];d=d(h);d!=h&&d!=null&&u(e,b,{configurable:!0,writable:!0,value:d})}}function z(b){function d(h){return b.next(h)}function e(h){return b.throw(h)}return new Promise(function(h,k){function m(n){n.done?h(n.value):Promise.resolve(n.value).then(d,e).then(m,k)}m(b.next())})}y("globalThis",function(b){return b||w});/*
+
+ Copyright The Closure Library Authors.
+ SPDX-License-Identifier: Apache-2.0
+*/
+function A(b,d){function e(){}e.prototype=d.prototype;b.i=d.prototype;b.prototype=new e;b.prototype.constructor=b;b.h=function(h,k,m){for(var n=Array(arguments.length-2),p=2;p<arguments.length;p++)n[p-2]=arguments[p];return d.prototype[k].apply(h,n)}};function B(b,d,e="*"){function h(a){if(typeof a==="string")return F.encode(a).buffer;if(a instanceof ArrayBuffer)return a.slice(0);if(ArrayBuffer.isView(a))return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);throw Error("Invalid data type");}function k(a){a=h(a);var f={type:"send",data:new Uint8Array(a)},g;(g=r)==null||g.postMessage(f,[a])}function m(){if(!r)throw Error("Data port not captured yet.");r.onmessage=a=>{if(a.data.type==="message"){a=new MessageEvent("message",{data:G.decode(a.data.data)});
+let f;(f=c.onmessage)==null||f.call(c,a);c.dispatchEvent(a)}}}function n(){if(!t)throw Error("Control port not captured yet.");t.onmessage=a=>{switch(a.data.type){case "open":l=1;var f=new Event("open"),g;(g=c.onopen)==null||g.call(c,f);c.dispatchEvent(f);q.forEach(H=>{k(H)});q=[];break;case "close":g=a.data;l=3;g=new CloseEvent("close",{code:g.code,reason:g.reason,wasClean:g.wasClean});(f=c.onclose)==null||f.call(c,g);c.dispatchEvent(g);break;case "error":l=3;f=new Event("error");let x;(x=c.onerror)==
+null||x.call(c,f);c.dispatchEvent(f)}}}function p(a){return z(function*(){var f=new MessageChannel;t=f.port1;var g=new MessageChannel;r=g.port1;n();m();window.parent.postMessage({type:"websocket_open",portOrdering:["control","data"],url:b,protocols:a||[],connectionId:I},e,[f.port2,g.port2])}())}var c=Reflect.construct(EventTarget,[],new.target);c.CONNECTING=0;c.OPEN=1;c.CLOSING=2;c.CLOSED=3;c.url=b;c.binaryType="arraybuffer";c.protocol="";c.extensions="";var l=0,t=null,r=null,q=[],F=new TextEncoder,
+G=new TextDecoder;c.onopen=null;c.onmessage=null;c.onclose=null;c.onerror=null;Object.defineProperty(c,"readyState",{get:()=>l,enumerable:!0,configurable:!0});Object.defineProperty(c,"bufferedAmount",{get:()=>{var a=0;q.forEach(f=>{a+=typeof f==="string"?f.length:f.byteLength});return a},enumerable:!0,configurable:!0});var I=function(){var a;return((a=globalThis.crypto)==null?0:a.randomUUID)?globalThis.crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,f=>{var g=Math.random()*
+16|0;return(f==="x"?g:g&3|8).toString(16)})}();c.send=a=>{if(l===1)a instanceof Blob?a.arrayBuffer().then(f=>{k(f)}):k(a);else if(l===0)if(typeof a==="string")q.push(a);else if(a instanceof ArrayBuffer||ArrayBuffer.isView(a))q.push(h(a));else throw Error("Sending Blob is not supported before the connection is open.");else console.debug("WebSocket send called in CLOSING or CLOSED state; ignored.")};c.close=(a=1E3,f="")=>{if(l!==2&&l!==3){l=2;a={type:"close",code:a,reason:f,wasClean:a===1E3};var g;
+(g=t)==null||g.postMessage(a)}};Promise.resolve().then(()=>p(d));return c}A(B,EventTarget);var C=document.currentScript,D=C==null?void 0:C.getAttribute("ws-interception-config");if(!D)throw Error("WebSocket Interceptor: Missing ws-interception-config attribute in the script tag.");var E=JSON.parse(D);if(!E.parentOrigin||typeof E.parentOrigin!=="string")throw Error("WebSocket Interceptor: Invalid parentOrigin in ws-interception-config");
+(function(b){var d=Object.getOwnPropertyDescriptor(window,"WebSocket");if(!d||d.writable||d.configurable)d=Object.assign(function(e,h){try{let k=(new URL(e)).hostname;if(b.proxiedDomains.some(m=>k===m||k.endsWith(`.${m}`)))return new B(e,h,b.parentOrigin)}catch(k){throw window.parent.postMessage({type:"websocket_blocked",url:e,reason:"blocked_invalid_url"},b.parentOrigin),new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");}window.parent.postMessage({type:"websocket_blocked",
+url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");},{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3}),Object.defineProperty(window,"WebSocket",{value:d,writable:!1,configurable:!1})})({proxiedDomains:E.proxiedDomains||[],parentOrigin:E.parentOrigin});}).call(this);
+</script><script data-bard-client-injected="true">((function(modelInformation) {
+  const originalFetch = window.fetch;
+  // TODO: b/421908508 - Move these out of the script and match all generative AI model calls.
+  let googleLlmBaseApiUrls = [
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':streamGenerateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageEditModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageTransformModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.ttsModelName + ':generateContent',
+  ];
+  modelInformation.deprecatedTextModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+    );
+  });
+  modelInformation.deprecatedImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predict',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predictLongRunning',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedGenerateImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedImageTransformModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+
+  const pendingFetchResolvers = {};
+  let nextPromiseId = 0;
+
+  function handleStringInput(input, optionsArgument) {
+    const actualUrl = input;
+    const fetchCallArgs = [actualUrl, optionsArgument];
+    const effectiveOptions = optionsArgument || {};
+    const bodyForApiKeyCheck = effectiveOptions.body;
+    const bodyForPostMessage = effectiveOptions.body;
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  function handleRequestInput(input, optionsArgument) {
+    const actualUrl = input.url;
+    const fetchCallArgs = [input, optionsArgument];
+    const effectiveOptions = { method: input.method, headers: new Headers(input.headers) };
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (optionsArgument) {
+      if (optionsArgument.method) effectiveOptions.method = optionsArgument.method;
+      if (optionsArgument.headers) effectiveOptions.headers = new Headers(optionsArgument.headers);
+      if ('body' in optionsArgument) {
+        bodyForApiKeyCheck = optionsArgument.body;
+        bodyForPostMessage = optionsArgument.body;
+      } else {
+        bodyForApiKeyCheck = undefined;
+        bodyForPostMessage = input.body;
+      }
+    } else {
+      bodyForApiKeyCheck = undefined;
+      bodyForPostMessage = input.body;
+    }
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  window.fetch = function(input, optionsArgument) {
+    let actualUrl;
+    let fetchCallArgs;
+    let effectiveOptions = {};
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (typeof input === 'string') {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleStringInput(input, optionsArgument));
+    } else if (input instanceof Request) {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleRequestInput(input, optionsArgument));
+    } else {
+      return originalFetch.apply(window, [input, optionsArgument]);
+    }
+
+    effectiveOptions.method = effectiveOptions.method || 'GET';
+    if (!effectiveOptions.headers) {
+      effectiveOptions.headers = new Headers();
+    }
+
+
+    if (typeof actualUrl === 'string' && googleLlmBaseApiUrls.some((url) => actualUrl.startsWith(url))) {
+      let apiKeyIsNull = true;
+
+      const regex = new RegExp("models/([^:]+)");
+      const modelNameMatch = actualUrl.match(regex);
+      const modelName = modelNameMatch ? modelNameMatch[1] : 'unspecified';
+
+
+      try {
+        const urlObject = new URL(actualUrl);  // Use URL object for robust parsing
+        const apiKeyParam = urlObject.searchParams.get('key');
+        if (apiKeyParam) {
+          apiKeyIsNull = false;
+        }
+      } catch (e) {
+        // Continue checks even if URL parsing fails
+      }
+
+      if (apiKeyIsNull && effectiveOptions.headers) {
+        const h = new Headers(effectiveOptions.headers);
+        const apiKeyHeaderValue = h.get('X-API-Key') || h.get('x-api-key');
+        if (apiKeyHeaderValue) {
+          apiKeyIsNull = false;
+          return originalFetch.apply(window, fetchCallArgs);
+        }
+      }
+
+      if (apiKeyIsNull && effectiveOptions.method && ['POST', 'PUT', 'PATCH'].includes(effectiveOptions.method.toUpperCase()) && typeof bodyForApiKeyCheck === 'string') {
+        try {
+          const bodyData = JSON.parse(bodyForApiKeyCheck);
+          if (bodyData && bodyData.apiKey) {
+            apiKeyIsNull = false;
+            return originalFetch.apply(window, fetchCallArgs);
+          }
+        } catch (e) {
+          // Ignore JSON parsing errors
+        }
+      }
+
+      if(apiKeyIsNull) {
+        const promiseId = nextPromiseId++;
+        const promise = new Promise((resolve) => {
+          pendingFetchResolvers[promiseId] = (resolvedResponse) => {
+            delete pendingFetchResolvers[promiseId];
+            resolve(resolvedResponse);
+          };
+        });
+
+        let serializedBodyForPostMessage;
+        if (typeof bodyForPostMessage === 'string' || bodyForPostMessage == null) {
+            serializedBodyForPostMessage = bodyForPostMessage;
+        } else if (bodyForPostMessage instanceof ReadableStream) {
+            serializedBodyForPostMessage = null;
+        } else {
+            try {
+                serializedBodyForPostMessage = JSON.stringify(bodyForPostMessage);
+            } catch (e) {
+                serializedBodyForPostMessage = null;
+            }
+        }
+
+        const messageOptions = {
+            method: effectiveOptions.method,
+            headers: Object.fromEntries(new Headers(effectiveOptions.headers).entries()),
+            body: serializedBodyForPostMessage
+        };
+
+        window.parent.postMessage({
+          type: 'requestFetch',
+          url: actualUrl,
+          modelName: modelName,
+          options: messageOptions,
+          promiseId: promiseId,
+        }, '*');
+
+        return promise;
+      }
+      return originalFetch.apply(window, fetchCallArgs);
+    }
+    return originalFetch.apply(window, fetchCallArgs);
+  };
+
+  window.addEventListener('message', function(event) {
+    if (event.data && event.data.type === 'resolveFetch') {
+      const { promiseId, response } = event.data;
+      if (pendingFetchResolvers[promiseId]) {
+        try {
+          const reconstructedResponse = new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: new Headers(response.headers),
+          });
+          pendingFetchResolvers[promiseId](reconstructedResponse);
+        } catch (error) {
+          pendingFetchResolvers[promiseId](new Response(null, { status: 500, statusText: "Interceptor Response Reconstruction Error" }));
+        }
+      }
+    }
+  });
+
+}))({"textModelName":"gemini-3.5-flash-lite","imageModelName":"imagen-4.0-generate-001","imageEditModelName":"gemini-3.1-flash-image","imageTransformModelName":"gemini-3-pro-image","videoModelName":"veo-2.0-generate-001","ttsModelName":"gemini-2.5-flash-preview-tts","deprecatedTextModelNames":["gemini-2.0-flash","gemini-2.5-flash","gemini-2.5-flash-preview-04-17","gemini-2.5-flash-preview-05-20","gemini-2.5-flash-preview-09-2025","gemini-3-flash-preview","gemini-3.8-flash"],"deprecatedImageModelNames":["imagen-3.0-generate-001","imagen-3.0-generate-002"],"deprecatedGenerateImageModelNames":["gemini-2.5-flash-image-preview","gemini-2.5-flash-image","gemini-3.1-flash-image-preview"],"deprecatedImageTransformModelNames":["gemini-3-pro-image-preview-11-2025"]})</script><script data-bard-client-injected="true">(function() {
+  const OVERLAY_SELECTOR =
+    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
+
+  function isVisibleOverlay(element) {
+    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) {
+      return false;
+    }
+    if (window.getComputedStyle(element).visibility === 'hidden') {
+      return false;
+    }
+    for (let cur = element; cur; cur = cur.parentElement) {
+      if (window.getComputedStyle(cur).display === 'none') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function hasOpenOverlay() {
+    const candidates = document.querySelectorAll(OVERLAY_SELECTOR);
+    for (let i = 0; i < candidates.length; i++) {
+      if (isVisibleOverlay(candidates[i])) {
+        return true;
+      }
+    }
+    try {
+      if (document.querySelector('[popover]:popover-open')) {
+        return true;
+      }
+    } catch (e) {
+      // Ignore engines that do not support :popover-open.
+    }
+    return false;
+  }
+
+  function isNonEmptySearchInput(target) {
+    return (
+      Boolean(target) &&
+      target.tagName === 'INPUT' &&
+      typeof target.type === 'string' &&
+      target.type.toLowerCase() === 'search' &&
+      typeof target.value === 'string' &&
+      target.value.length > 0
+    );
+  }
+
+  function shouldIgnoreEscape(event) {
+    return (
+      event.key !== 'Escape' ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      event.repeat ||
+      event.keyCode === 229 ||
+      isNonEmptySearchInput(event.target)
+    );
+  }
+
+  let shouldIgnoreCaptureState = false;
+
+  window.addEventListener(
+    'keydown',
+    function(event) {
+      if (event.key === 'Escape') {
+        shouldIgnoreCaptureState =
+          hasOpenOverlay() || isNonEmptySearchInput(event.target);
+      }
+    },
+    {capture: true},
+  );
+
+  window.addEventListener('keydown', function(event) {
+    if (
+      shouldIgnoreEscape(event) ||
+      event.defaultPrevented ||
+      shouldIgnoreCaptureState
+    ) {
+      return;
+    }
+    const wasBlockedOnCapture = shouldIgnoreCaptureState;
+    queueMicrotask(function() {
+      if (event.defaultPrevented || wasBlockedOnCapture) {
+        return;
+      }
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({'type': 'escapeKey'}, '*');
+      }
+    });
+  });
+})();</script><script data-bard-client-injected="true">(function() {
+  function normalizeSlug(str) {
+    try {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^p{L}p{N}s_-]/gu, '')
+        .replace(/s+/g, '-');
+    } catch (e) {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9s_-]/g, '')
+        .replace(/s+/g, '-');
+    }
+  }
+
+  function findTargetElement(hash) {
+    if (!hash || hash === '#') {
+      return null;
+    }
+    const rawId = hash.startsWith('#') ? hash.slice(1) : hash;
+    let decodedId = rawId;
+    try {
+      decodedId = decodeURIComponent(rawId);
+    } catch (e) {
+      // Ignore URI malformed errors.
+    }
+
+    // 1. Direct ID match (raw and decoded).
+    let target = document.getElementById(rawId) || document.getElementById(decodedId);
+    if (target) {
+      return target;
+    }
+
+    // 2. Name attribute match (<a name="...">).
+    try {
+      if (typeof CSS !== 'undefined' && CSS.escape) {
+        target =
+          document.querySelector('[name="' + CSS.escape(rawId) + '"]') ||
+          document.querySelector('[name="' + CSS.escape(decodedId) + '"]');
+      } else {
+        const namedElements = document.getElementsByName(rawId);
+        if (namedElements && namedElements.length > 0) {
+          return namedElements[0];
+        }
+      }
+    } catch (e) {
+      // Ignore querySelector syntax errors.
+    }
+    if (target) {
+      return target;
+    }
+
+    // 3. Match heading text by slug (for Markdown TOCs where headings lack explicit IDs).
+    const targetSlug = normalizeSlug(decodedId);
+    if (targetSlug) {
+      for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        if (normalizeSlug(heading.textContent || '') === targetSlug) {
+          return heading;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  document.addEventListener('click', function(event) {
+    const target = event.target;
+    const anchor = target && typeof target.closest === 'function' ? target.closest('a') : null;
+    if (!anchor) {
+      return;
+    }
+
+    const href = anchor.getAttribute('href');
+    if (
+      !href ||
+      href.trim().toLowerCase().startsWith('javascript:') ||
+      anchor.hasAttribute('download')
+    ) {
+      return;
+    }
+
+    // Check if the link is an in-page hash / anchor link.
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      const targetElement = findTargetElement(href);
+      if (targetElement) {
+        targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+      return;
+    }
+
+    // Check if the URL has the same origin/pathname but with a hash.
+    try {
+      const url = new URL(anchor.href, window.location.href);
+      if (
+        url.hash &&
+        url.origin === window.location.origin &&
+        url.pathname === window.location.pathname
+      ) {
+        event.preventDefault();
+        const targetElement = findTargetElement(url.hash);
+        if (targetElement) {
+          targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }
+        return;
+      }
+    } catch (e) {
+      // Fall through if URL parsing fails.
+    }
+
+    // For all external or full navigation links, prevent iframe-level navigation
+    // (which breaks in AGSA WebView or sandboxed iframes) and ensure they open
+    // safely in a new tab/window.
+    if (anchor.target !== '_blank') {
+      event.preventDefault();
+      window.open(anchor.href, '_blank', 'noopener,noreferrer');
+    }
+  }, {capture: true});
+})();</script><script data-bard-client-injected="true">(function(){'use strict';function a(){window.parent.postMessage({type:"interaction"},"*")}window.addEventListener("click",a,{capture:!0,passive:!0});window.addEventListener("touchstart",a,{capture:!0,passive:!0});window.addEventListener("keydown",a,{capture:!0,passive:!0});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const originalConsoleLog = console.log;
+  const originalConsoleError = console.error;
+
+    /**
+   * Normalizes an error event or a promise rejection reason into a structured error object.
+   * @param {*} errorEventOrReason The error object or reason.
+   * @return {object} Structured error data { message, name, stack }.
+   */
+  function getErrorObject(errorEventOrReason) {
+    if (errorEventOrReason instanceof Error) {
+      return {
+        message: errorEventOrReason.message,
+        name: errorEventOrReason.name,
+        stack: errorEventOrReason.stack,
+      };
+    }
+    // Fallback for non-Error objects.
+    try {
+      return {
+        message: JSON.stringify(errorEventOrReason),
+        name: 'UnknownErrorType',
+        stack: null,
+      };
+    } catch (e) {
+      return {
+        message: String(errorEventOrReason),
+        name: 'UnknownErrorTypeNonStringifiable',
+        stack: null,
+      };
+    }
+  }
+
+  /**
+   * Converts an array of arguments (from log/error) into a single string.
+   * Handles Error objects specially to include their message and stack.
+   * @param {Array<*>} args - Arguments passed to console methods.
+   * @return {string} A string representation of the arguments.
+   */
+  function stringifyArgs(args) {
+    return args
+      .map((arg) => {
+        if (arg instanceof Error) {
+          const {message, stack} = arg;
+          return `Error: ${message}${stack ? ('\nStack: ' + stack) : ''}`;
+        }
+        if (typeof arg === 'object' && arg !== null) {
+          try {
+            return JSON.stringify(arg);
+          } catch (error) {
+            return '[Circular Object]';
+          }
+        } else {
+          return String(arg);
+        }
+      })
+      .join(' ');
+  }
+
+  console.log = function(...args) {
+    const logString = stringifyArgs(args);
+    window.parent.postMessage({ type: 'log', message: logString }, '*');
+    originalConsoleLog.apply(console, args);
+  };
+
+  console.error = function(...args) {
+    let errorData;
+    if (args.length > 0 && args[0] instanceof Error) {
+      const err = args[0];
+      // If the first arg is an Error, capture its details.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        ...getErrorObject(err),
+        rawArgsString: stringifyArgs(args.slice(1)),
+        timestamp: new Date().toISOString(),
+      };
+    } else {
+      // If not an Error object, treat all args as a general error message.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        message: stringifyArgs(args),
+        name: 'ConsoleLoggedError',
+        stack: null,
+        timestamp: new Date().toISOString(),
+      };
+    }
+    window.parent.postMessage(errorData, '*');
+    originalConsoleError.apply(console, args);
+  };
+
+  // Listen for global unhandled synchronous errors.
+  window.addEventListener('error', function(event) {
+    const errorDetails = event.error ? getErrorObject(event.error) : {
+      message: event.message,
+      name: 'GlobalError',
+      stack: null,
+      filename: event.filename,
+      lineno: event.lineno,
+      colno: event.colno,
+    };
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'global',
+      ...errorDetails,
+      message: errorDetails.message || event.message,
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+  // Listen for unhandled promise rejections (asynchronous errors).
+  window.addEventListener('unhandledrejection', function(event) {
+    const errorDetails = getErrorObject(event.reason);
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'unhandledrejection',
+      ...errorDetails,
+      message: errorDetails.message || 'Unhandled Promise Rejection',
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+})();</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta id="themeColorMeta" name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link id="manifestLink" rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22ByNaranjo%22%7D">
+    <title>ByNaranjo — Historia Clínica Digital</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --bg-soft: #1e293b;
+            --bg-page: #f1f5f9;
+            --card: #ffffff;
+            --card-soft: #f8fafc;
+            --text: #0f172a;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --border-strong: #cbd5e1;
+            --primary: #ea580c;
+            --primary-dark: #c2410c;
+            --primary-soft: #fff7ed;
+            --accent: #fb923c;
+            --amber: #f59e0b;
+            --amber-dark: #d97706;
+            --amber-soft: #fffbeb;
+            --emerald: #10b981;
+            --emerald-dark: #059669;
+            --emerald-soft: #ecfdf5;
+            --rose: #e11d48;
+            --rose-soft: #fff1f2;
+            --radius: 16px;
+            --shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+            --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.25);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg-page);
+            color: var(--text);
+            line-height: 1.5;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        button, input, select, textarea { font-family: inherit; }
+        button { cursor: pointer; border: none; background: transparent; transition: transform 0.12s ease, opacity 0.18s ease; }
+        button:active { transform: scale(0.98); }
+        img { max-width: 100%; display: block; }
+        .hidden { display: none !important; }
+
+        body.dark-mode {
+            --bg-page: #090d16;
+            --card: #111827;
+            --card-soft: #1a2333;
+            --text: #f1f5f9;
+            --text-muted: #94a3b8;
+            --border: #263248;
+            --border-strong: #3b4b68;
+            --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+        }
+
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background: var(--bg);
+            color: #fff;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.2);
+        }
+
+        .topbar-inner {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .brand { display: flex; align-items: center; gap: 10px; }
+
+        .brand-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-weight: 900;
+            font-size: 13px;
+            flex-shrink: 0;
+        }
+
+        .brand-logo-wordmark {
+            font-size: 20px;
+            font-weight: 900;
+            letter-spacing: -0.04em;
+            line-height: 1.05;
+            color: #fff;
+            display: inline-block;
+        }
+
+        .brand-logo-img {
+            height: 30px;
+            max-width: 160px;
+            width: auto;
+            object-fit: contain;
+        }
+
+        .brand-sub { font-size: 11px; color: #94a3b8; }
+
+        .mode-switch {
+            display: flex;
+            background: var(--bg-soft);
+            padding: 4px;
+            border-radius: 12px;
+            gap: 4px;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+
+        .mode-btn {
+            padding: 8px 13px;
+            border-radius: 9px;
+            color: #cbd5e1;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .mode-btn.active { background: var(--primary); color: #fff; }
+
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px 16px 48px; }
+        .mechanic-grid { display: grid; grid-template-columns: 280px 1fr; gap: 20px; align-items: start; }
+        @media (max-width: 900px) { .mechanic-grid { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            padding: 18px;
+        }
+
+        .card + .card { margin-top: 16px; }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 9px 14px;
+            border-radius: 11px;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-dark { background: var(--bg); color: #fff; }
+        .btn-amber { background: var(--amber); color: #fff; }
+        .btn-emerald { background: var(--emerald); color: #fff; }
+        .btn-outline { background: var(--card); color: var(--text); border: 1px solid var(--border-strong); }
+        .btn-danger-soft { background: var(--rose-soft); color: var(--rose); }
+        .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 9px; }
+        .btn-full { width: 100%; }
+
+        .vehicle-list { display: flex; flex-direction: column; gap: 10px; }
+        .vehicle-item {
+            width: 100%;
+            text-align: left;
+            padding: 12px;
+            border-radius: 12px;
+            border: 1.5px solid var(--border);
+            background: var(--card-soft);
+            color: var(--text);
+        }
+        .vehicle-item.active { border-color: var(--primary); background: var(--primary-soft); }
+
+        .plate-badge {
+            display: inline-block;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11px;
+            font-weight: 800;
+            background: #e2e8f0;
+            color: #0f172a;
+            padding: 2px 7px;
+            border-radius: 6px;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+        }
+        .pill-blue { background: #dbeafe; color: #1d4ed8; }
+        .pill-amber { background: #fef3c7; color: #b45309; }
+        .pill-emerald { background: #d1fae5; color: #047857; }
+        .pill-rose { background: #ffe4e6; color: #be123c; }
+        .pill-slate { background: #e2e8f0; color: #334155; }
+
+        .subtabs {
+            display: flex;
+            gap: 6px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 6px;
+            margin: 16px 0;
+            flex-wrap: wrap;
+        }
+
+        .subtab-btn {
+            flex: 1;
+            min-width: 140px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+        .subtab-btn.active { background: var(--primary); color: #fff; }
+        .subtab-btn.active-amber { background: var(--amber); color: #fff; }
+
+        .stepper-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 8px;
+            margin-top: 12px;
+        }
+        @media (max-width: 780px) { .stepper-grid { grid-template-columns: repeat(3, 1fr); } }
+        @media (max-width: 460px) { .stepper-grid { grid-template-columns: repeat(2, 1fr); } }
+
+        .step-btn {
+            padding: 10px 6px;
+            border-radius: 12px;
+            border: 1.5px solid var(--border);
+            background: var(--card-soft);
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+        }
+        .step-num {
+            width: 24px; height: 24px; border-radius: 999px;
+            background: #e2e8f0; color: #475569;
+            font-size: 11px; font-weight: 800;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .step-label { font-size: 11px; font-weight: 700; }
+        .step-btn.done { border-color: #6ee7b7; background: var(--emerald-soft); color: #065f46; }
+        .step-btn.done .step-num { background: var(--emerald); color: #fff; }
+        .step-btn.current { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-dark); }
+        .step-btn.current .step-num { background: var(--primary); color: #fff; }
+
+        .section-title { font-size: 15px; font-weight: 800; margin-bottom: 12px; }
+        .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .form-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        @media (max-width: 780px) { .form-grid-4 { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 520px) { .form-grid, .form-grid-4 { grid-template-columns: 1fr; } }
+
+        .field label {
+            display: block; font-size: 11px; font-weight: 700;
+            color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase;
+        }
+
+        .input, .select, .textarea {
+            width: 100%;
+            border: 1.5px solid var(--border-strong);
+            border-radius: 10px;
+            padding: 9px 11px;
+            font-size: 13px;
+            color: var(--text);
+            background: var(--card);
+        }
+        .textarea { resize: vertical; min-height: 76px; }
+
+        .diag-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .diag-chip {
+            padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+            border: 1.5px solid var(--border-strong); background: var(--card-soft); color: var(--text-muted);
+        }
+        .diag-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+        .wa-banner {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+            background: var(--emerald-soft); border: 1.5px solid #6ee7b7; border-radius: 14px;
+            padding: 14px 16px; margin-top: 12px;
+        }
+        .btn-wa {
+            display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+            padding: 9px 14px; border-radius: 11px; font-size: 13px; font-weight: 700;
+            background: #16a34a; color: #fff; text-decoration: none;
+        }
+
+        .item-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 10px 12px; border: 1px solid var(--border); border-radius: 11px;
+            background: var(--card-soft); margin-bottom: 8px;
+        }
+        .item-add-bar { display: grid; grid-template-columns: 180px 1fr 130px auto; gap: 8px; margin-bottom: 14px; }
+        @media (max-width: 720px) { .item-add-bar { grid-template-columns: 1fr; } }
+
+        .totals-box { background: var(--bg); color: #fff; border-radius: 14px; padding: 16px; margin-top: 14px; }
+        .totals-line { display: flex; justify-content: space-between; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+        .totals-final {
+            display: flex; justify-content: space-between; border-top: 1px solid rgba(255,255,255,0.14);
+            padding-top: 10px; margin-top: 8px; font-size: 18px; font-weight: 800; color: #34d399;
+        }
+
+        .folder-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+        .folder-pill {
+            padding: 8px 13px; border-radius: 11px; border: 1.5px solid var(--border);
+            background: var(--card); font-size: 13px; font-weight: 700; color: var(--text);
+        }
+        .folder-pill.active { background: var(--bg); color: #fff; border-color: var(--bg); }
+
+        .phase-block { background: var(--card-soft); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+        .phase-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+        .photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        @media (max-width: 820px) { .photo-grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 500px) { .photo-grid { grid-template-columns: 1fr; } }
+
+        .photo-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+        .photo-wrap { position: relative; aspect-ratio: 3 / 2; background: #1e293b; }
+        .photo-wrap img { width: 100%; height: 100%; object-fit: cover; }
+        .photo-tag {
+            position: absolute; top: 8px; left: 8px; padding: 3px 8px; border-radius: 999px;
+            font-size: 10px; font-weight: 800; text-transform: uppercase; color: #fff;
+        }
+        .photo-del {
+            position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 8px;
+            background: rgba(225, 29, 72, 0.92); color: #fff; font-weight: 800;
+        }
+        .photo-body { padding: 8px; }
+        .empty-dashed { border: 2px dashed var(--border-strong); border-radius: 12px; padding: 18px; text-align: center; font-size: 12px; color: var(--text-muted); }
+
+        .client-shell { max-width: 480px; margin: 0 auto; }
+        .client-top-logo {
+            text-align: center; padding: 18px 14px; margin-bottom: 12px;
+            border-radius: 18px; background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow);
+        }
+        .client-top-logo-wordmark { font-size: 32px; font-weight: 900; letter-spacing: -0.04em; color: var(--primary); }
+        .client-top-logo-img { max-height: 76px; max-width: 240px; width: auto; height: auto; object-fit: contain; margin: 0 auto; }
+        .client-top-logo-sub { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 4px; }
+
+        .client-hero { color: #fff; border-radius: 20px; padding: 20px; box-shadow: var(--shadow-lg); margin-bottom: 14px; }
+        .progress-track { width: 100%; height: 10px; border-radius: 999px; background: rgba(255,255,255,0.18); overflow: hidden; margin: 12px 0 8px; }
+        .progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #34d399); }
+
+        .client-job-card {
+            width: 100%; text-align: left; display: flex; align-items: center; gap: 12px;
+            padding: 10px; border-radius: 12px; border: 1px solid var(--border);
+            background: var(--card-soft); margin-bottom: 10px; color: var(--text);
+        }
+        .client-job-thumb { width: 68px; height: 50px; border-radius: 9px; overflow: hidden; background: #cbd5e1; flex-shrink: 0; }
+        .client-job-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+        .modal-backdrop {
+            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(4px); z-index: 60;
+            display: flex; align-items: center; justify-content: center; padding: 16px;
+        }
+        .modal-box {
+            background: var(--card); color: var(--text); border-radius: 20px;
+            max-width: 440px; width: 100%; padding: 22px; box-shadow: var(--shadow-lg);
+            max-height: 92vh; overflow-y: auto;
+        }
+        .sticker-preview { border: 2px dashed var(--bg); border-radius: 16px; padding: 16px; text-align: center; background: #fff; color: #0f172a; margin: 14px 0; }
+
+        .palette-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+        .palette-btn {
+            display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
+            border: 1.5px solid var(--border); background: var(--card); font-size: 12px; font-weight: 700; color: var(--text);
+        }
+        .palette-btn.active { border-color: var(--primary); background: var(--primary-soft); }
+        .palette-dot { width: 12px; height: 12px; border-radius: 999px; }
+
+        .toggle-label {
+            display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700;
+            background: var(--card-soft); border: 1px solid var(--border); padding: 8px 12px; border-radius: 10px; cursor: pointer;
+        }
+
+        .toast {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: var(--bg); color: #fff; padding: 10px 18px; border-radius: 999px;
+            font-size: 13px; font-weight: 700; z-index: 80; opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+        }
+        .toast.show { opacity: 1; }
+
+        @media print {
+            .topbar, .no-print { display: none !important; }
+            body { background: #fff; color: #0f172a; }
+            .container { padding: 0; max-width: 100%; }
+            .client-shell { max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar no-print">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">BY</div>
+                <div>
+                    <div class="brand-title"><span class="brand-logo-wordmark">ByNaranjo</span></div>
+                    <div class="brand-sub">Historia Clínica Digital • App PWA</div>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-emerald btn-sm" onclick="openInstallModal()">Descargar / Instalar App</button>
+                <button class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.08); color:#fff; border-color:rgba(255,255,255,0.2);" onclick="openBrandModal()">Colores y Logo</button>
+                <nav class="mode-switch">
+                    <button id="btnModeMechanic" class="mode-btn active" onclick="setMode('mechanic')">Panel del Mecánico</button>
+                    <button id="btnModeClient" class="mode-btn" onclick="setMode('client')">Vista del Cliente (QR)</button>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <div id="brandModal" class="modal-backdrop hidden no-print" onclick="if(event.target===this) closeBrandModal()">
+        <div class="modal-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3 style="font-size:17px; font-weight:800;">Colores y Logo de toda la App</h3>
+                <button onclick="closeBrandModal()" style="font-size:20px; color:var(--text-muted);">✕</button>
+            </div>
+            <div class="form-grid" style="margin-bottom:12px;">
+                <div class="field"><label>Nombre del Taller / Logo</label><input id="brandNameInput" class="input" onchange="updateBrandField('name', this.value)"></div>
+                <div class="field"><label>Subtítulo</label><input id="brandTaglineInput" class="input" onchange="updateBrandField('tagline', this.value)"></div>
+            </div>
+            <div style="margin-bottom:14px;">
+                <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:6px;">Logo del taller (opcional)</div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <label class="btn btn-outline btn-sm" style="cursor:pointer;">Subir logo<input type="file" accept="image/*" class="hidden" onchange="uploadBrandLogo(event)"></label>
+                    <button type="button" id="btnRemoveBrandLogo" class="btn btn-danger-soft btn-sm hidden" onclick="clearBrandLogo()">Quitar logo</button>
+                    <span id="brandLogoStatus" style="font-size:11px; color:var(--text-muted);">Usando nombre como logo</span>
+                </div>
+            </div>
+            <div style="margin-bottom:14px;">
+                <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Paleta global</div>
+                <div id="brandPaletteGrid" class="palette-grid"></div>
+            </div>
+            <div>
+                <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:8px;">Fondo de la app</div>
+                <div class="palette-grid">
+                    <button type="button" id="themeLightBtn" class="palette-btn" onclick="setDarkMode(false)">☀️ Fondo Claro</button>
+                    <button type="button" id="themeDarkBtn" class="palette-btn" onclick="setDarkMode(true)">🌙 Fondo Oscuro</button>
+                </div>
+            </div>
+            <div style="margin-top:16px;"><button class="btn btn-primary btn-full" onclick="closeBrandModal()">Listo</button></div>
+        </div>
+    </div>
+
+    <div id="installModal" class="modal-backdrop no-print" onclick="if(event.target===this) closeInstallModal()">
+        <div class="modal-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3 style="font-size:17px; font-weight:800;">Descargar / Instalar App</h3>
+                <button onclick="closeInstallModal()" style="font-size:20px; color:var(--text-muted);">✕</button>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+                <button id="btnTriggerNativeInstall" class="btn btn-emerald btn-full" onclick="installApp()">Instalar App ahora (PWA)</button>
+                <button class="btn btn-dark btn-full" onclick="downloadAppHtml()">Descargar archivo (.html)</button>
+            </div>
+            <div style="background:var(--card-soft); border:1px solid var(--border); border-radius:12px; padding:12px; font-size:12px; color:var(--text-muted);">
+                <strong>Android / Chrome:</strong> menú ⋮ → <em>Instalar aplicación</em>.<br>
+                <strong>iPhone / Safari:</strong> <em>Compartir</em> → <em>Agregar a inicio</em>.
+            </div>
+        </div>
+    </div>
+
+    <div id="qrModal" class="modal-backdrop hidden no-print" onclick="if(event.target===this) closeQrModal()">
+        <div class="modal-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <h3 style="font-size:17px; font-weight:800;">QR de Seguimiento del Cliente</h3>
+                <button onclick="closeQrModal()" style="font-size:20px; color:var(--text-muted);">✕</button>
+            </div>
+            <div class="sticker-preview">
+                <div id="qrStickerBrand" style="font-size:11px; font-weight:800; color:#c2410c; text-transform:uppercase;">ByNaranjo • Historia Clínica</div>
+                <div id="qrStickerTitle" style="font-size:16px; font-weight:800; margin-top:4px;"></div>
+                <span id="qrStickerPlate" class="plate-badge" style="margin-top:4px;"></span>
+                <div style="display:flex; justify-content:center; margin:12px 0;"><canvas id="qrCanvas" width="180" height="180"></canvas></div>
+                <div id="qrStickerNext" style="font-size:11px; color:#475569; font-weight:600;"></div>
+                <div id="qrUrlText" style="font-size:10px; color:#94a3b8; margin-top:4px; word-break:break-all;"></div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+                <button class="btn btn-primary btn-full" onclick="closeQrModal(); setMode('client');">Simular escaneo (Ver como cliente)</button>
+                <button class="btn btn-dark btn-full" onclick="window.print()">Imprimir / Guardar PDF</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="newVehicleModal" class="modal-backdrop hidden no-print" onclick="if(event.target===this) closeNewVehicleModal()">
+        <div class="modal-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3 style="font-size:17px; font-weight:800;">Nuevo Ingreso</h3>
+                <button onclick="closeNewVehicleModal()" style="font-size:20px; color:var(--text-muted);">✕</button>
+            </div>
+            <form onsubmit="createVehicle(event)" style="display:flex; flex-direction:column; gap:10px;">
+                <div class="form-grid">
+                    <div class="field"><label>Marca</label><input id="newBrand" class="input" required="" placeholder="Ford"></div>
+                    <div class="field"><label>Modelo</label><input id="newModel" class="input" required="" placeholder="Focus III"></div>
+                </div>
+                <div class="form-grid">
+                    <div class="field"><label>Patente</label><input id="newPlate" class="input" required="" placeholder="AC 456 DE"></div>
+                    <div class="field"><label>Año</label><input id="newYear" type="number" class="input" value="2019"></div>
+                </div>
+                <div class="form-grid">
+                    <div class="field"><label>Cliente</label><input id="newOwner" class="input" required="" placeholder="Martín Gómez"></div>
+                    <div class="field"><label>Teléfono / WhatsApp</label><input id="newPhone" class="input" placeholder="5492901..."></div>
+                </div>
+                <div class="field"><label>Kilometraje actual</label><input id="newKm" type="number" class="input" value="62000"></div>
+                <div style="display:flex; gap:8px; margin-top:6px;">
+                    <button type="button" class="btn btn-outline" style="flex:1;" onclick="closeNewVehicleModal()">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" style="flex:1;">Crear ficha</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast" class="toast no-print"></div>
+
+    <main class="container">
+        <section id="mechanicView">
+            <div class="mechanic-grid">
+                <aside class="card no-print">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <span style="font-size:13px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Vehículos</span>
+                        <button class="btn btn-primary btn-sm" onclick="openNewVehicleModal()">+ Ingreso</button>
+                    </div>
+                    <div id="vehicleList" class="vehicle-list"><button class="vehicle-item active" onclick="selectedVehicleId='veh-corolla-2020'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
+                    <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">Toyota Corolla 2.0 XEi</strong><span class="plate-badge">AE 123 CD</span></div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>Lucas Fernández</span><span class="status-pill pill-blue">Reparación</span></div>
+                </button></div>
+                </aside>
+                <div id="mechanicEditor"><div class="card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div><h1 style="font-size:21px; font-weight:800;">Toyota Corolla 2.0 XEi (2020) <span class="plate-badge">AE 123 CD</span></h1>
+                <p style="font-size:12px; color:var(--text-muted);">Cliente: Lucas Fernández</p></div>
+                <button class="btn btn-dark" onclick="openQrModal()">Generar / Ver QR</button>
+            </div></div><div class="subtabs">
+                <button class="subtab-btn active" onclick="mechanicSubTab='ficha'; renderMechanicView();">Seguimiento y Ficha</button>
+                <button class="subtab-btn " onclick="mechanicSubTab='trabajos'; renderMechanicView();">Fotos por Trabajo (1)</button>
+                <button class="subtab-btn " onclick="mechanicSubTab='backstage'; renderMechanicView();">Backstage (1)</button>
+            </div>
+                <div class="card">
+                    <h2 class="section-title">Estado en Vivo</h2>
+                    <div class="stepper-grid"><button class="step-btn done" onclick="setStage(1)"><span class="step-num">1</span><span class="step-label">Ingresado</span></button><button class="step-btn done" onclick="setStage(2)"><span class="step-num">2</span><span class="step-label">Diagnóstico</span></button><button class="step-btn done" onclick="setStage(3)"><span class="step-num">3</span><span class="step-label">Esperando Repuestos</span></button><button class="step-btn current" onclick="setStage(4)"><span class="step-num">4</span><span class="step-label">En Reparación</span></button><button class="step-btn " onclick="setStage(5)"><span class="step-num">5</span><span class="step-label">Pruebas y Control</span></button><button class="step-btn " onclick="setStage(6)"><span class="step-num">6</span><span class="step-label">Listo para Retirar</span></button></div>
+                    
+                </div>
+                <div class="card">
+                    <h2 class="section-title">Diagnóstico Inicial</h2>
+                    <textarea class="textarea" onchange="updateField('diagnosisText', this.value)">Ruido al doblar por fuelle roto y pastillas delanteras al límite.</textarea>
+                    <div class="diag-chips"><button type="button" class="diag-chip active" onclick="toggleDiagnosisTag('Cambio de partes')">✓ Cambio de partes</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Service')">Service</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Reparación / Ajuste')">Reparación / Ajuste</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Control eléctrico')">Control eléctrico</button><button type="button" class="diag-chip active" onclick="toggleDiagnosisTag('Frenos / Seguridad')">✓ Frenos / Seguridad</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Alineación / Tren delantero')">Alineación / Tren delantero</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Revisión futura')">Revisión futura</button></div>
+                </div>
+                <div class="card">
+                    <h2 class="section-title">Datos del Service y Cliente</h2>
+                    <div class="form-grid-4">
+                        <div class="field"><label>Teléfono / WhatsApp</label><input class="input" value="5492901551234" onchange="updateField('phone', this.value)"></div>
+                        <div class="field"><label>KM actual</label><input type="number" class="input" value="74500" onchange="updateField('km', Number(this.value))"></div>
+                        <div class="field"><label>Próx. service (fecha)</label><input type="date" class="input" value="2026-12-28" onchange="updateField('nextServiceDate', this.value)"></div>
+                        <div class="field"><label>Próx. service (km)</label><input type="number" class="input" value="84500" onchange="updateField('nextServiceKm', Number(this.value))"></div>
+                    </div>
+                    <div class="field" style="margin-top:12px;"><label>Recomendaciones</label><textarea class="textarea" onchange="updateField('recommendations', this.value)">Controlar alineación en 3.000 km.</textarea></div>
+                </div>
+                <div class="card">
+                    <h2 class="section-title">Presupuesto (Arreglos = Mano de obra)</h2>
+                    <div class="item-add-bar">
+                        <select id="newItemType" class="select"><option value="repuesto">Repuesto</option><option value="reparacion">Arreglo (Mano de obra)</option></select>
+                        <input id="newItemDesc" class="input" placeholder="Descripción">
+                        <input id="newItemPrice" type="number" class="input" placeholder="Precio $">
+                        <button class="btn btn-primary" onclick="addItem()">+ Agregar</button>
+                    </div>
+                    <div class="item-row"><div><span class="status-pill pill-blue">Repuesto</span> <strong>Kit homocinética + fuelle</strong></div><div style="display:flex; gap:10px; align-items:center;"><strong>$ 98.000</strong><button class="btn btn-danger-soft btn-sm" onclick="removeItem('i1')">✕</button></div></div><div class="item-row"><div><span class="status-pill pill-slate">Mano de obra</span> <strong>Cambio de homocinética y limpieza</strong></div><div style="display:flex; gap:10px; align-items:center;"><strong>$ 85.000</strong><button class="btn btn-danger-soft btn-sm" onclick="removeItem('i2')">✕</button></div></div>
+                    <div class="form-grid" style="margin-top:12px;">
+                        <div class="field"><label>Tipo descuento</label><select class="select" onchange="updateField('discountType', this.value)"><option value="percent" selected="">%</option><option value="fixed">$</option></select></div>
+                        <div class="field"><label>Descuento</label><input type="number" class="input" value="10" onchange="updateField('discountValue', Number(this.value))"></div>
+                    </div>
+                    <div class="totals-box">
+                        <div class="totals-line"><span>Repuestos</span><span>$ 98.000</span></div>
+                        <div class="totals-line"><span>Mano de obra (Arreglos)</span><span>$ 85.000</span></div>
+                        <div class="totals-line"><span>Descuento</span><span>- $ 18.300</span></div>
+                        <div class="totals-final"><span>TOTAL FINAL</span><span>$ 164.700</span></div>
+                    </div>
+                </div></div>
+            </div>
+        </section>
+
+        <section id="clientView" class="hidden">
+            <div class="client-shell">
+                <div class="no-print" style="display:flex; gap:8px; margin-bottom:12px;">
+                    <button class="btn btn-outline btn-sm" style="flex:1;" onclick="setMode('mechanic')">← Volver al Panel</button>
+                    <button class="btn btn-dark btn-sm" style="flex:1;" onclick="window.print()">Descargar / Imprimir PDF</button>
+                </div>
+                <div id="clientReportContent"></div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const STORAGE_KEY = 'bynaranjo_vehicles_v1';
+        const BRAND_KEY = 'bynaranjo_brand_v1';
+
+        const COLOR_PALETTES = {
+            naranjo: { name: 'ByNaranjo', bg: '#0f172a', bgSoft: '#1e293b', primary: '#ea580c', primaryDark: '#c2410c', primarySoft: '#fff7ed', accent: '#fb923c', hero: 'linear-gradient(145deg, #0f172a 0%, #9a3412 100%)' },
+            ocean: { name: 'Océano Pro', bg: '#0f172a', bgSoft: '#1e293b', primary: '#2563eb', primaryDark: '#1d4ed8', primarySoft: '#eff6ff', accent: '#38bdf8', hero: 'linear-gradient(145deg, #0f172a 0%, #1e3a8a 100%)' },
+            racing: { name: 'Racing Rojo', bg: '#18181b', bgSoft: '#27272a', primary: '#e11d48', primaryDark: '#be123c', primarySoft: '#fff1f2', accent: '#fb7185', hero: 'linear-gradient(145deg, #18181b 0%, #881337 100%)' },
+            forest: { name: 'Taller Verde', bg: '#0f2922', bgSoft: '#16382f', primary: '#059669', primaryDark: '#047857', primarySoft: '#ecfdf5', accent: '#34d399', hero: 'linear-gradient(145deg, #0f2922 0%, #065f46 100%)' }
+        };
+
+        const STAGES = [
+            { id: 1, label: 'Ingresado', short: 'Ingresado' },
+            { id: 2, label: 'Diagnóstico', short: 'Diagnóstico' },
+            { id: 3, label: 'Esperando Repuestos', short: 'Repuestos' },
+            { id: 4, label: 'En Reparación', short: 'Reparación' },
+            { id: 5, label: 'Pruebas y Control', short: 'Pruebas' },
+            { id: 6, label: 'Listo para Retirar', short: 'Listo' }
+        ];
+
+        const DIAGNOSIS_OPTIONS = ['Cambio de partes', 'Service', 'Reparación / Ajuste', 'Control eléctrico', 'Frenos / Seguridad', 'Alineación / Tren delantero', 'Revisión futura'];
+
+        let brandConfig = { name: 'ByNaranjo', tagline: 'Historia Clínica Digital • App PWA', logoDataUrl: '', paletteKey: 'naranjo', darkMode: false };
+        let vehicles = [];
+        let selectedVehicleId = null;
+        let currentMode = 'mechanic';
+        let mechanicSubTab = 'ficha';
+        let selectedJobId = null;
+        let clientSelectedJobId = null;
+        let deferredInstallPrompt = null;
+        let toastTimer = null;
+
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+        }
+
+        function makeSvgPhoto(title, subtitle, bgHex, accentHex, badgeText) {
+            const safe = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="${bgHex}"/><rect x="24" y="24" rx="12" width="150" height="32" fill="${accentHex}"/><text x="99" y="45" fill="#fff" font-family="Arial,sans-serif" font-size="14" font-weight="bold" text-anchor="middle">${safe(badgeText)}</text><text x="300" y="195" fill="#fff" font-family="Arial,sans-serif" font-size="28" font-weight="bold" text-anchor="middle">${safe(title)}</text><text x="300" y="232" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="17" text-anchor="middle">${safe(subtitle)}</text></svg>`;
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        }
+
+        function getInitialVehicles() {
+            const now = new Date().toISOString().split('T')[0];
+            return [{
+                id: 'veh-corolla-2020',
+                brand: 'Toyota', model: 'Corolla 2.0 XEi', year: 2020, plate: 'AE 123 CD',
+                owner: 'Lucas Fernández', phone: '5492901551234', km: 74500,
+                serviceDate: now, nextServiceDate: now, nextServiceKm: 84500,
+                stage: 4, lastUpdated: 'Hoy', paymentStatus: 'Señado',
+                discountType: 'percent', discountValue: 10, showBackstageToClient: true,
+                diagnosisText: 'Ruido al doblar por fuelle roto y pastillas delanteras al límite.',
+                diagnosisTags: ['Cambio de partes', 'Frenos / Seguridad'],
+                recommendations: 'Controlar alineación en 3.000 km.',
+                items: [
+                    { id: 'i1', type: 'repuesto', description: 'Kit homocinética + fuelle', price: 98000 },
+                    { id: 'i2', type: 'reparacion', description: 'Cambio de homocinética y limpieza', price: 85000 }
+                ],
+                jobs: [{
+                    id: 'job-homo', name: 'Cambio de homocinética', subtitle: 'Lado rueda izquierda',
+                    before: [{ id: 'b1', src: makeSvgPhoto('Fuelle Roto', 'Antes', '#334155', '#e11d48', 'ANTES'), caption: 'Pérdida de grasa' }],
+                    process: [{ id: 'pr1', src: makeSvgPhoto('Desarme', 'Proceso', '#1e293b', '#f59e0b', 'PROCESO'), caption: 'Limpieza de estrías' }],
+                    after: [{ id: 'a1', src: makeSvgPhoto('Homocinética Nueva', 'Después', '#064e3b', '#10b981', 'DESPUÉS'), caption: 'Sin ruidos' }]
+                }],
+                backstage: [{ id: 'bs1', tag: 'Mate y taller', caption: 'Pausa de mates antes de armar 🧉', src: makeSvgPhoto('Mate en ByNaranjo', 'Backstage', '#1e293b', '#ea580c', 'MATE') }]
+            }];
+        }
+
+        function loadAll() {
+            try {
+                const b = localStorage.getItem(BRAND_KEY);
+                if (b) brandConfig = { ...brandConfig, ...JSON.parse(b) };
+            } catch (e) {}
+            try {
+                const v = localStorage.getItem(STORAGE_KEY);
+                vehicles = v ? JSON.parse(v) : getInitialVehicles();
+            } catch (e) { vehicles = getInitialVehicles(); }
+            if (!Array.isArray(vehicles) || !vehicles.length) vehicles = getInitialVehicles();
+            selectedVehicleId = vehicles[0].id;
+            selectedJobId = vehicles[0].jobs?.[0]?.id || null;
+        }
+
+        function saveVehicles() {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(vehicles)); } catch (e) {}
+        }
+
+        function saveBrand() {
+            try { localStorage.setItem(BRAND_KEY, JSON.stringify(brandConfig)); } catch (e) {}
+        }
+
+        function applyBrandTheme() {
+            const pal = COLOR_PALETTES[brandConfig.paletteKey] || COLOR_PALETTES.naranjo;
+            const root = document.documentElement;
+            root.style.setProperty('--bg', pal.bg);
+            root.style.setProperty('--bg-soft', pal.bgSoft);
+            root.style.setProperty('--primary', pal.primary);
+            root.style.setProperty('--primary-dark', pal.primaryDark);
+            root.style.setProperty('--primary-soft', pal.primarySoft);
+            root.style.setProperty('--accent', pal.accent);
+            document.body.classList.toggle('dark-mode', Boolean(brandConfig.darkMode));
+            const name = (brandConfig.name || 'ByNaranjo').trim() || 'ByNaranjo';
+            document.title = `${name} — Historia Clínica Digital`;
+            const icon = document.querySelector('.brand-icon');
+            const titleEl = document.querySelector('.brand-title');
+            const subEl = document.querySelector('.brand-sub');
+            if (icon) icon.textContent = name.slice(0, 2).toUpperCase();
+            if (titleEl) {
+                titleEl.innerHTML = brandConfig.logoDataUrl
+                    ? `<img src="${brandConfig.logoDataUrl}" alt="${name}" class="brand-logo-img">`
+                    : `<span class="brand-logo-wordmark">${name}</span>`;
+            }
+            if (subEl) subEl.textContent = brandConfig.tagline || 'Historia Clínica Digital';
+        }
+
+        function getSelectedVehicle() { return vehicles.find(v => v.id === selectedVehicleId) || vehicles[0]; }
+        function fmtARS(n) { return '$ ' + Math.round(Number(n) || 0).toLocaleString('es-AR'); }
+        function fmtDateAR(iso) { if (!iso) return '-'; const p = iso.split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso; }
+
+        function calcTotals(v) {
+            const partsSum = (v.items || []).filter(i => i.type === 'repuesto').reduce((a, b) => a + (Number(b.price) || 0), 0);
+            const repairsSum = (v.items || []).filter(i => i.type === 'reparacion').reduce((a, b) => a + (Number(b.price) || 0), 0);
+            const subtotal = partsSum + repairsSum;
+            const discount = v.discountType === 'percent' ? subtotal * ((Number(v.discountValue) || 0) / 100) : (Number(v.discountValue) || 0);
+            return { partsSum, repairsSum, subtotal, discount, total: Math.max(0, subtotal - discount) };
+        }
+
+        function getWhatsAppUrl(v) {
+            const t = calcTotals(v);
+            const phone = String(v.phone || '').replace(/\D/g, '');
+            const msg = `Hola ${v.owner || 'cliente'}! Tu ${v.brand} ${v.model} (${v.plate}) está LISTO PARA RETIRAR en ${brandConfig.name || 'ByNaranjo'}. Total: ${fmtARS(t.total)}.`;
+            return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            const isMech = mode === 'mechanic';
+            document.getElementById('mechanicView').classList.toggle('hidden', !isMech);
+            document.getElementById('clientView').classList.toggle('hidden', isMech);
+            document.getElementById('btnModeMechanic').classList.toggle('active', isMech);
+            document.getElementById('btnModeClient').classList.toggle('active', !isMech);
+            if (isMech) renderMechanicView(); else { clientSelectedJobId = null; renderClientView(); }
+        }
+
+        function renderVehicleList() {
+            const list = document.getElementById('vehicleList');
+            list.innerHTML = vehicles.map(v => {
+                const st = STAGES.find(s => s.id === v.stage) || STAGES[0];
+                return `<button class="vehicle-item ${v.id === selectedVehicleId ? 'active' : ''}" onclick="selectedVehicleId='${v.id}'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
+                    <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">${v.brand} ${v.model}</strong><span class="plate-badge">${v.plate}</span></div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>${v.owner || ''}</span><span class="status-pill pill-blue">${st.short}</span></div>
+                </button>`;
+            }).join('');
+        }
+
+        function updateField(field, value) {
+            const v = getSelectedVehicle();
+            v[field] = value;
+            saveVehicles();
+            renderMechanicView();
+        }
+
+        function setStage(stageId) {
+            const v = getSelectedVehicle();
+            v.stage = stageId;
+            saveVehicles();
+            renderMechanicView();
+            if (stageId === 6 && String(v.phone || '').replace(/\D/g, '')) {
+                window.open(getWhatsAppUrl(v), '_blank', 'noopener,noreferrer');
+            }
+            showToast('Etapa actualizada');
+        }
+
+        function toggleDiagnosisTag(tag) {
+            const v = getSelectedVehicle();
+            v.diagnosisTags = v.diagnosisTags || [];
+            const i = v.diagnosisTags.indexOf(tag);
+            if (i >= 0) v.diagnosisTags.splice(i, 1); else v.diagnosisTags.push(tag);
+            saveVehicles();
+            renderMechanicView();
+        }
+
+        function addItem() {
+            const type = document.getElementById('newItemType').value;
+            const desc = document.getElementById('newItemDesc').value.trim();
+            const price = Number(document.getElementById('newItemPrice').value) || 0;
+            if (!desc) return;
+            const v = getSelectedVehicle();
+            v.items.push({ id: 'it-' + Date.now(), type, description: desc, price });
+            saveVehicles();
+            renderMechanicView();
+        }
+
+        function removeItem(id) {
+            const v = getSelectedVehicle();
+            v.items = v.items.filter(i => i.id !== id);
+            saveVehicles();
+            renderMechanicView();
+        }
+
+        function addJob() {
+            const name = document.getElementById('newJobName').value.trim();
+            const subtitle = document.getElementById('newJobSubtitle').value.trim();
+            if (!name) return;
+            const v = getSelectedVehicle();
+            const job = { id: 'job-' + Date.now(), name, subtitle, before: [], process: [], after: [] };
+            v.jobs.push(job);
+            selectedJobId = job.id;
+            saveVehicles();
+            renderMechanicView();
+        }
+
+        function uploadJobPhotos(event, jobId, phase) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+            const v = getSelectedVehicle();
+            const job = v.jobs.find(j => j.id === jobId);
+            if (!job) return;
+            let loaded = 0;
+            files.forEach(file => {
+                const r = new FileReader();
+                r.onload = (e) => {
+                    job[phase].push({ id: 'ph-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), src: e.target.result, caption: '' });
+                    if (++loaded === files.length) { saveVehicles(); renderMechanicView(); showToast('Fotos subidas'); }
+                };
+                r.readAsDataURL(file);
+            });
+        }
+
+        function deleteJobPhoto(jobId, phase, photoId) {
+            const v = getSelectedVehicle();
+            const job = v.jobs.find(j => j.id === jobId);
+            if (!job) return;
+            job[phase] = job[phase].filter(p => p.id !== photoId);
+            saveVehicles();
+            renderMechanicView();
+        }
+
+        function uploadBackstagePhoto(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const tag = document.getElementById('newBsTag').value;
+            const caption = document.getElementById('newBsCaption').value.trim();
+            const r = new FileReader();
+            r.onload = (e) => {
+                const v = getSelectedVehicle();
+                v.backstage.unshift({ id: 'bs-' + Date.now(), tag, caption, src: e.target.result });
+                saveVehicles();
+                renderMechanicView();
+            };
+            r.readAsDataURL(file);
+        }
+
+        function renderMechanicView() {
+            renderVehicleList();
+            const v = getSelectedVehicle();
+            const t = calcTotals(v);
+            const editor = document.getElementById('mechanicEditor');
+
+            const header = `<div class="card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div><h1 style="font-size:21px; font-weight:800;">${v.brand} ${v.model} (${v.year}) <span class="plate-badge">${v.plate}</span></h1>
+                <p style="font-size:12px; color:var(--text-muted);">Cliente: ${v.owner}</p></div>
+                <button class="btn btn-dark" onclick="openQrModal()">Generar / Ver QR</button>
+            </div></div>`;
+
+            const tabs = `<div class="subtabs">
+                <button class="subtab-btn ${mechanicSubTab === 'ficha' ? 'active' : ''}" onclick="mechanicSubTab='ficha'; renderMechanicView();">Seguimiento y Ficha</button>
+                <button class="subtab-btn ${mechanicSubTab === 'trabajos' ? 'active' : ''}" onclick="mechanicSubTab='trabajos'; renderMechanicView();">Fotos por Trabajo (${v.jobs.length})</button>
+                <button class="subtab-btn ${mechanicSubTab === 'backstage' ? 'active-amber' : ''}" onclick="mechanicSubTab='backstage'; renderMechanicView();">Backstage (${v.backstage.length})</button>
+            </div>`;
+
+            if (mechanicSubTab === 'trabajos') {
+                const activeJob = v.jobs.find(j => j.id === selectedJobId) || v.jobs[0] || null;
+                if (activeJob) selectedJobId = activeJob.id;
+                const phaseBlock = (key, label, color) => {
+                    const arr = activeJob?.[key] || [];
+                    return `<div class="phase-block">
+                        <div class="phase-head"><span class="status-pill" style="background:${color}; color:#fff;">${label} (${arr.length})</span>
+                        <label class="btn btn-outline btn-sm" style="cursor:pointer;">+ Subir foto(s)<input type="file" accept="image/*" multiple class="hidden" onchange="uploadJobPhotos(event,'${activeJob.id}','${key}')"></label></div>
+                        ${arr.length ? `<div class="photo-grid">${arr.map(p => `<div class="photo-card"><div class="photo-wrap"><img src="${p.src}" alt="${label}"><button class="photo-del" onclick="deleteJobPhoto('${activeJob.id}','${key}','${p.id}')">✕</button></div><div class="photo-body"><input class="input" value="${(p.caption || '').replace(/"/g, '&quot;')}" onchange="const ph=getSelectedVehicle().jobs.find(j=>j.id==='${activeJob.id}')['${key}'].find(x=>x.id==='${p.id}'); if(ph){ph.caption=this.value; saveVehicles();}"></div></div>`).join('')}</div>` : `<div class="empty-dashed">Sin fotos en ${label}.</div>`}
+                    </div>`;
+                };
+                editor.innerHTML = header + tabs + `<div class="card">
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                        <input id="newJobName" class="input" style="flex:1;" placeholder="Ej: Cambio de homocinética">
+                        <input id="newJobSubtitle" class="input" style="flex:1;" placeholder="Detalle corto">
+                        <button class="btn btn-primary" onclick="addJob()">+ Crear carpeta</button>
+                    </div>
+                    <div class="folder-pills">${v.jobs.map(j => `<button class="folder-pill ${activeJob && activeJob.id === j.id ? 'active' : ''}" onclick="selectedJobId='${j.id}'; renderMechanicView();">${j.name}</button>`).join('')}</div>
+                    ${activeJob ? phaseBlock('before', 'Antes', '#e11d48') + phaseBlock('process', 'Proceso', '#f59e0b') + phaseBlock('after', 'Después', '#10b981') : `<div class="empty-dashed">Creá una carpeta de trabajo.</div>`}
+                </div>`;
+                return;
+            }
+
+            if (mechanicSubTab === 'backstage') {
+                editor.innerHTML = header + tabs + `<div class="card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+                        <h2 class="section-title" style="margin:0;">Backstage / Detrás de escena</h2>
+                        <label class="toggle-label"><input type="checkbox" ${v.showBackstageToClient ? 'checked' : ''} onchange="updateField('showBackstageToClient', this.checked)"> Mostrar al cliente</label>
+                    </div>
+                    <div style="display:grid; grid-template-columns:160px 1fr auto; gap:8px; margin-bottom:14px;">
+                        <select id="newBsTag" class="select"><option>Blooper</option><option>Reniege</option><option>Mate y taller</option><option>Satisfactorio</option><option>Logro</option></select>
+                        <input id="newBsCaption" class="input" placeholder="Contá qué pasó...">
+                        <label class="btn btn-amber" style="cursor:pointer;">+ Subir<input type="file" accept="image/*" class="hidden" onchange="uploadBackstagePhoto(event)"></label>
+                    </div>
+                    <div class="photo-grid">${v.backstage.map(b => `<div class="photo-card"><div class="photo-wrap"><img src="${b.src}" alt="${b.tag}"><span class="photo-tag" style="background:#ea580c;">${b.tag}</span></div><div class="photo-body"><p style="font-size:12px;">${b.caption || ''}</p></div></div>`).join('')}</div>
+                </div>`;
+                return;
+            }
+
+            const hasPhone = Boolean(String(v.phone || '').replace(/\D/g, ''));
+            editor.innerHTML = header + tabs + `
+                <div class="card">
+                    <h2 class="section-title">Estado en Vivo</h2>
+                    <div class="stepper-grid">${STAGES.map(s => `<button class="step-btn ${s.id === v.stage ? 'current' : s.id < v.stage ? 'done' : ''}" onclick="setStage(${s.id})"><span class="step-num">${s.id}</span><span class="step-label">${s.label}</span></button>`).join('')}</div>
+                    ${v.stage === 6 ? `<div class="wa-banner"><div><strong>Listo para retirar</strong><div style="font-size:12px;">${hasPhone ? v.phone : 'Cargá el teléfono abajo'}</div></div>${hasPhone ? `<a class="btn-wa" target="_blank" rel="noopener noreferrer" href="${getWhatsAppUrl(v)}">Avisar por WhatsApp</a>` : ''}</div>` : ''}
+                </div>
+                <div class="card">
+                    <h2 class="section-title">Diagnóstico Inicial</h2>
+                    <textarea class="textarea" onchange="updateField('diagnosisText', this.value)">${v.diagnosisText || ''}</textarea>
+                    <div class="diag-chips">${DIAGNOSIS_OPTIONS.map(opt => {
+                        const on = (v.diagnosisTags || []).includes(opt);
+                        return `<button type="button" class="diag-chip ${on ? 'active' : ''}" onclick="toggleDiagnosisTag('${opt}')">${on ? '✓ ' : ''}${opt}</button>`;
+                    }).join('')}</div>
+                </div>
+                <div class="card">
+                    <h2 class="section-title">Datos del Service y Cliente</h2>
+                    <div class="form-grid-4">
+                        <div class="field"><label>Teléfono / WhatsApp</label><input class="input" value="${v.phone || ''}" onchange="updateField('phone', this.value)"></div>
+                        <div class="field"><label>KM actual</label><input type="number" class="input" value="${v.km}" onchange="updateField('km', Number(this.value))"></div>
+                        <div class="field"><label>Próx. service (fecha)</label><input type="date" class="input" value="${v.nextServiceDate}" onchange="updateField('nextServiceDate', this.value)"></div>
+                        <div class="field"><label>Próx. service (km)</label><input type="number" class="input" value="${v.nextServiceKm}" onchange="updateField('nextServiceKm', Number(this.value))"></div>
+                    </div>
+                    <div class="field" style="margin-top:12px;"><label>Recomendaciones</label><textarea class="textarea" onchange="updateField('recommendations', this.value)">${v.recommendations || ''}</textarea></div>
+                </div>
+                <div class="card">
+                    <h2 class="section-title">Presupuesto (Arreglos = Mano de obra)</h2>
+                    <div class="item-add-bar">
+                        <select id="newItemType" class="select"><option value="repuesto">Repuesto</option><option value="reparacion">Arreglo (Mano de obra)</option></select>
+                        <input id="newItemDesc" class="input" placeholder="Descripción">
+                        <input id="newItemPrice" type="number" class="input" placeholder="Precio $">
+                        <button class="btn btn-primary" onclick="addItem()">+ Agregar</button>
+                    </div>
+                    ${v.items.map(it => `<div class="item-row"><div><span class="status-pill ${it.type === 'repuesto' ? 'pill-blue' : 'pill-slate'}">${it.type === 'repuesto' ? 'Repuesto' : 'Mano de obra'}</span> <strong>${it.description}</strong></div><div style="display:flex; gap:10px; align-items:center;"><strong>${fmtARS(it.price)}</strong><button class="btn btn-danger-soft btn-sm" onclick="removeItem('${it.id}')">✕</button></div></div>`).join('')}
+                    <div class="form-grid" style="margin-top:12px;">
+                        <div class="field"><label>Tipo descuento</label><select class="select" onchange="updateField('discountType', this.value)"><option value="percent" ${v.discountType === 'percent' ? 'selected' : ''}>%</option><option value="fixed" ${v.discountType === 'fixed' ? 'selected' : ''}>$</option></select></div>
+                        <div class="field"><label>Descuento</label><input type="number" class="input" value="${v.discountValue}" onchange="updateField('discountValue', Number(this.value))"></div>
+                    </div>
+                    <div class="totals-box">
+                        <div class="totals-line"><span>Repuestos</span><span>${fmtARS(t.partsSum)}</span></div>
+                        <div class="totals-line"><span>Mano de obra (Arreglos)</span><span>${fmtARS(t.repairsSum)}</span></div>
+                        <div class="totals-line"><span>Descuento</span><span>- ${fmtARS(t.discount)}</span></div>
+                        <div class="totals-final"><span>TOTAL FINAL</span><span>${fmtARS(t.total)}</span></div>
+                    </div>
+                </div>`;
+        }
+
+        function renderClientView() {
+            const v = getSelectedVehicle();
+            const cur = STAGES.find(s => s.id === v.stage) || STAGES[0];
+            const pal = COLOR_PALETTES[brandConfig.paletteKey] || COLOR_PALETTES.naranjo;
+            const name = (brandConfig.name || 'ByNaranjo').trim() || 'ByNaranjo';
+            const t = calcTotals(v);
+            const activeJob = v.jobs.find(j => j.id === clientSelectedJobId) || null;
+
+            document.getElementById('clientReportContent').innerHTML = `
+                <div class="client-top-logo">
+                    ${brandConfig.logoDataUrl ? `<img src="${brandConfig.logoDataUrl}" alt="${name}" class="client-top-logo-img">` : `<div class="client-top-logo-wordmark">${name}</div>`}
+                    <div class="client-top-logo-sub">${brandConfig.tagline || 'Historia Clínica Digital'}</div>
+                </div>
+                <div class="client-hero" style="background:${pal.hero};">
+                    <div style="display:flex; justify-content:space-between; align-items:center;"><strong>${v.brand} ${v.model}</strong><span class="plate-badge">${v.plate}</span></div>
+                    <div class="progress-track"><div class="progress-fill" style="width:${Math.round((v.stage / 6) * 100)}%;"></div></div>
+                    <div style="display:flex; justify-content:space-between; font-size:12px;"><strong>${cur.label}</strong><span>${v.stage}/6</span></div>
+                </div>
+                <div class="card">
+                    <h2 class="section-title">Diagnóstico</h2>
+                    <p style="font-size:13px; color:var(--text-muted);">${v.diagnosisText || '-'}</p>
+                    <div class="diag-chips">${(v.diagnosisTags || []).map(tag => `<span class="status-pill pill-blue">${tag}</span>`).join('')}</div>
+                </div>
+                <div class="card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <h2 class="section-title" style="margin:0;">Fotos por Trabajo</h2>
+                        ${activeJob ? `<button class="btn btn-outline btn-sm" onclick="clientSelectedJobId=null; renderClientView();">← Carpetas</button>` : ''}
+                    </div>
+                    ${!activeJob ? v.jobs.map(j => {
+                        const thumb = j.after?.[0]?.src || j.process?.[0]?.src || j.before?.[0]?.src || '';
+                        return `<button class="client-job-card" onclick="clientSelectedJobId='${j.id}'; renderClientView();"><div class="client-job-thumb">${thumb ? `<img src="${thumb}" alt="${j.name}">` : ''}</div><div style="flex:1;"><strong>${j.name}</strong><div style="font-size:11px; color:var(--text-muted);">${j.subtitle || ''}</div></div></button>`;
+                    }).join('') : ['before', 'process', 'after'].map(k => (activeJob[k] || []).length ? `<div style="margin-bottom:10px;"><span class="status-pill pill-blue" style="margin-bottom:6px;">${k.toUpperCase()}</span><div class="photo-grid" style="grid-template-columns:repeat(2,1fr);">${activeJob[k].map(p => `<div class="photo-card"><div class="photo-wrap"><img src="${p.src}" alt="${k}"></div></div>`).join('')}</div></div>` : '').join('')}
+                </div>
+                ${v.showBackstageToClient && v.backstage.length ? `<div class="card"><h2 class="section-title">Backstage</h2><div class="photo-grid" style="grid-template-columns:repeat(2,1fr);">${v.backstage.map(b => `<div class="photo-card"><div class="photo-wrap"><img src="${b.src}" alt="${b.tag}"></div><div class="photo-body"><p style="font-size:11px;">${b.caption || ''}</p></div></div>`).join('')}</div></div>` : ''}
+                <div class="card">
+                    <h2 class="section-title">Presupuesto</h2>
+                    <div class="totals-box" style="margin-top:0;">
+                        <div class="totals-line"><span>Repuestos</span><span>${fmtARS(t.partsSum)}</span></div>
+                        <div class="totals-line"><span>Mano de obra (Arreglos)</span><span>${fmtARS(t.repairsSum)}</span></div>
+                        <div class="totals-line"><span>Descuento</span><span>- ${fmtARS(t.discount)}</span></div>
+                        <div class="totals-final"><span>TOTAL FINAL</span><span>${fmtARS(t.total)}</span></div>
+                    </div>
+                </div>`;
+        }
+
+        function drawLocalQR(canvas, text) {
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const n = 21, cell = Math.floor((canvas.width - 16) / n), off = Math.floor((canvas.width - cell * n) / 2);
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            let h = 2166136261;
+            for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+                h ^= h << 13; h ^= h >>> 17; h ^= h << 5;
+                const finder = (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+                if (finder || (h >>> 0) % 2 === 0) { ctx.fillStyle = '#0f172a'; ctx.fillRect(off + c * cell, off + r * cell, cell, cell); }
+            }
+        }
+
+        function openQrModal() {
+            const v = getSelectedVehicle();
+            const url = window.location.protocol.startsWith('http') ? `${window.location.origin}${window.location.pathname}?reporte=${encodeURIComponent(v.id)}` : `https://bynaranjo.local/reporte/${v.id}`;
+            document.getElementById('qrStickerBrand').textContent = `${brandConfig.name || 'ByNaranjo'} • Historia Clínica`;
+            document.getElementById('qrStickerTitle').textContent = `${v.brand} ${v.model} (${v.year})`;
+            document.getElementById('qrStickerPlate').textContent = v.plate;
+            document.getElementById('qrStickerNext').textContent = `Próx. service: ${fmtDateAR(v.nextServiceDate)} o ${Number(v.nextServiceKm).toLocaleString('es-AR')} km`;
+            document.getElementById('qrUrlText').textContent = url;
+            drawLocalQR(document.getElementById('qrCanvas'), url);
+            document.getElementById('qrModal').classList.remove('hidden');
+        }
+        function closeQrModal() { document.getElementById('qrModal').classList.add('hidden'); }
+
+        function openBrandModal() {
+            document.getElementById('brandNameInput').value = brandConfig.name || '';
+            document.getElementById('brandTaglineInput').value = brandConfig.tagline || '';
+            document.getElementById('btnRemoveBrandLogo').classList.toggle('hidden', !brandConfig.logoDataUrl);
+            document.getElementById('brandLogoStatus').textContent = brandConfig.logoDataUrl ? 'Logo cargado' : 'Usando nombre como logo';
+            document.getElementById('brandPaletteGrid').innerHTML = Object.entries(COLOR_PALETTES).map(([k, p]) => `<button type="button" class="palette-btn ${brandConfig.paletteKey === k ? 'active' : ''}" onclick="brandConfig.paletteKey='${k}'; saveBrand(); applyBrandTheme(); openBrandModal(); if(currentMode==='client') renderClientView();"><span class="palette-dot" style="background:${p.primary};"></span><span>${p.name}</span></button>`).join('');
+            document.getElementById('themeLightBtn').classList.toggle('active', !brandConfig.darkMode);
+            document.getElementById('themeDarkBtn').classList.toggle('active', Boolean(brandConfig.darkMode));
+            document.getElementById('brandModal').classList.remove('hidden');
+        }
+        function closeBrandModal() { document.getElementById('brandModal').classList.add('hidden'); }
+        function updateBrandField(f, val) { brandConfig[f] = val; saveBrand(); applyBrandTheme(); if (currentMode === 'client') renderClientView(); }
+        function setDarkMode(d) { brandConfig.darkMode = d; saveBrand(); applyBrandTheme(); openBrandModal(); if (currentMode === 'client') renderClientView(); }
+        function uploadBrandLogo(e) { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = ev => { brandConfig.logoDataUrl = ev.target.result || ''; saveBrand(); applyBrandTheme(); openBrandModal(); if (currentMode === 'client') renderClientView(); }; r.readAsDataURL(f); }
+        function clearBrandLogo() { brandConfig.logoDataUrl = ''; saveBrand(); applyBrandTheme(); openBrandModal(); if (currentMode === 'client') renderClientView(); }
+
+        function openInstallModal() { document.getElementById('installModal').classList.remove('hidden'); }
+        function closeInstallModal() { document.getElementById('installModal').classList.add('hidden'); }
+        function downloadAppHtml() {
+            const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'bynaranjo-app.html';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        async function installApp() {
+            if (!deferredInstallPrompt) { showToast('Usá el menú del navegador: Instalar app'); return; }
+            deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; closeInstallModal();
+        }
+        window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; });
+
+        function openNewVehicleModal() { document.getElementById('newVehicleModal').classList.remove('hidden'); }
+        function closeNewVehicleModal() { document.getElementById('newVehicleModal').classList.add('hidden'); }
+        function createVehicle(e) {
+            e.preventDefault();
+            const km = Number(document.getElementById('newKm').value) || 0;
+            const now = new Date().toISOString().split('T')[0];
+            const veh = {
+                id: 'veh-' + Date.now(),
+                brand: document.getElementById('newBrand').value.trim(),
+                model: document.getElementById('newModel').value.trim(),
+                plate: document.getElementById('newPlate').value.trim().toUpperCase(),
+                year: Number(document.getElementById('newYear').value) || 2020,
+                owner: document.getElementById('newOwner').value.trim(),
+                phone: document.getElementById('newPhone').value.trim(),
+                km, serviceDate: now, nextServiceDate: now, nextServiceKm: km + 10000,
+                stage: 1, lastUpdated: 'Hoy', paymentStatus: 'Pendiente',
+                discountType: 'percent', discountValue: 0, showBackstageToClient: true,
+                diagnosisText: '', diagnosisTags: [], recommendations: '',
+                items: [], jobs: [], backstage: []
+            };
+            vehicles.unshift(veh); selectedVehicleId = veh.id; selectedJobId = null; mechanicSubTab = 'ficha';
+            saveVehicles(); closeNewVehicleModal(); renderMechanicView(); showToast('Ingreso creado');
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadAll();
+            applyBrandTheme();
+            const rep = new URLSearchParams(window.location.search).get('reporte');
+            if (rep && vehicles.some(v => v.id === rep)) { selectedVehicleId = rep; setMode('client'); }
+            else renderMechanicView();
+        });
+    </script>
+
+</body></html>
