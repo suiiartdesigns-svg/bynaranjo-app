@@ -1195,7 +1195,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 </div>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <span id="syncBadge" class="status-pill pill-rose" title="Estado de sincronización con Supabase">Solo local</span>
+                <span id="syncBadge" class="status-pill pill-emerald" title="Estado de sincronización con Supabase">Nube OK</span>
                 <button class="btn btn-emerald btn-sm" onclick="openInstallModal()">Descargar / Instalar App</button>
                 <button class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.08); color:#fff; border-color:rgba(255,255,255,0.2);" onclick="openBrandModal()">Colores y Logo</button>
                 <nav class="mode-switch">
@@ -1317,9 +1317,9 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                         <span style="font-size:13px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Vehículos</span>
                         <button class="btn btn-primary btn-sm" onclick="openNewVehicleModal()">+ Ingreso</button>
                     </div>
-                    <div id="vehicleList" class="vehicle-list"><button class="vehicle-item " onclick="selectedVehicleId='veh-corolla-2020'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
+                    <div id="vehicleList" class="vehicle-list"><button class="vehicle-item active" onclick="selectedVehicleId='veh-corolla-2020'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
                     <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">Toyota Corolla 2.0 XEi</strong><span class="plate-badge">AE 123 CD</span></div>
-                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>Lucas Fernández</span><span class="status-pill pill-blue">Reparación</span></div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>Lucas Fernández</span><span class="status-pill pill-blue">Ingresado</span></div>
                 </button></div>
                     <button class="btn btn-outline btn-sm btn-full" style="margin-top:10px;" onclick="syncFromSupabase(true)">↻ Sincronizar nube</button>
                 </aside>
@@ -1334,7 +1334,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             </div>
                 <div class="card">
                     <h2 class="section-title">Estado en Vivo</h2>
-                    <div class="stepper-grid"><button class="step-btn done" onclick="setStage(1)"><span class="step-num">1</span><span class="step-label">Ingresado</span></button><button class="step-btn done" onclick="setStage(2)"><span class="step-num">2</span><span class="step-label">Diagnóstico</span></button><button class="step-btn done" onclick="setStage(3)"><span class="step-num">3</span><span class="step-label">Esperando Repuestos</span></button><button class="step-btn current" onclick="setStage(4)"><span class="step-num">4</span><span class="step-label">En Reparación</span></button><button class="step-btn " onclick="setStage(5)"><span class="step-num">5</span><span class="step-label">Pruebas y Control</span></button><button class="step-btn " onclick="setStage(6)"><span class="step-num">6</span><span class="step-label">Listo para Retirar</span></button></div>
+                    <div class="stepper-grid"><button class="step-btn current" onclick="setStage(1)"><span class="step-num">1</span><span class="step-label">Ingresado</span></button><button class="step-btn " onclick="setStage(2)"><span class="step-num">2</span><span class="step-label">Diagnóstico</span></button><button class="step-btn " onclick="setStage(3)"><span class="step-num">3</span><span class="step-label">Esperando Repuestos</span></button><button class="step-btn " onclick="setStage(4)"><span class="step-num">4</span><span class="step-label">En Reparación</span></button><button class="step-btn " onclick="setStage(5)"><span class="step-num">5</span><span class="step-label">Pruebas y Control</span></button><button class="step-btn " onclick="setStage(6)"><span class="step-num">6</span><span class="step-label">Listo para Retirar</span></button></div>
                     
                 </div>
                 <div class="card">
@@ -1495,31 +1495,31 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             try {
                 const v = localStorage.getItem(STORAGE_KEY);
                 vehicles = v ? JSON.parse(v) : getInitialVehicles();
-        function openInstallModal() {
-            if (isQrOnlyMode) return;
-            document.getElementById('installModal').classList.remove('hidden');
+            } catch (e) {
+                vehicles = getInitialVehicles();
+            }
+            if (!vehicles.length) vehicles = getInitialVehicles();
+            selectedVehicleId = vehicles[0].id;
+            selectedJobId = vehicles[0].jobs?.[0]?.id || null;
         }
-        function closeInstallModal() {
-            document.getElementById('installModal').classList.add('hidden');
-            try { localStorage.setItem('bynaranjo_hide_install', '1'); } catch (e) {}
+
+        function saveVehiclesLocal() {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(vehicles)); } catch (e) {}
         }
-        function downloadAppHtml() {
-            const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url; a.download = 'index.html';
-            document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }
-        async function installApp() {
-            if (!deferredInstallPrompt) { showToast('Usá el menú del navegador: Instalar app'); return; }
-            deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; closeInstallModal();
-        }
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            if (isQrOnlyMode) return;
-            deferredInstallPrompt = e;
-        });
+
+        async function upsertVehicleSupabase(v) {
+            if (!hasSupabaseConfig()) { setSyncBadge('Local', 'pill-slate'); return; }
+            try {
+                const res = await fetch(`${SUPABASE_URL}/rest/v1/vehicles`, {
+                    method: 'POST',
+                    headers: {
+                        'apikey': SUPABASE_ANON_KEY,
+                        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+                        'Content-Type': 'application/json',
+                        'Prefer': 'resolution=merge-duplicates'
+                    },
+                    body: JSON.stringify({ id: v.id, data: v, updated_at: new Date().toISOString() })
+                });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 setSyncBadge('Nube OK', 'pill-emerald');
             } catch (e) {
@@ -1528,10 +1528,13 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         }
 
         async function syncFromSupabase(notify = false) {
-            if (!hasSupabaseConfig()) { setSyncBadge('Local', 'pill-slate'); return; }
-            setSyncBadge('Cargando...', 'pill-amber');
+            if (!hasSupabaseConfig()) {
+                setSyncBadge('Local', 'pill-slate');
+                if (notify) showToast('Sin configurar Supabase');
+                return;
+            }
             try {
-                const res = await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=id,data&order=updated_at.desc`, {
+                const res = await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=id,data,updated_at`, {
                     headers: {
                         'apikey': SUPABASE_ANON_KEY,
                         'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
@@ -1993,8 +1996,14 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         function uploadBrandLogo(e) { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = ev => { brandConfig.logoDataUrl = ev.target.result || ''; saveBrand(); applyBrandTheme(); openBrandModal(); if (currentMode === 'client') renderClientView(); }; r.readAsDataURL(f); }
         function clearBrandLogo() { brandConfig.logoDataUrl = ''; saveBrand(); applyBrandTheme(); openBrandModal(); if (currentMode === 'client') renderClientView(); }
 
-        function openInstallModal() { document.getElementById('installModal').classList.remove('hidden'); }
-        function closeInstallModal() { document.getElementById('installModal').classList.add('hidden'); }
+        function openInstallModal() {
+            if (isQrOnlyMode) return;
+            document.getElementById('installModal').classList.remove('hidden');
+        }
+        function closeInstallModal() {
+            document.getElementById('installModal').classList.add('hidden');
+            try { localStorage.setItem('bynaranjo_hide_install', '1'); } catch (e) {}
+        }
         function downloadAppHtml() {
             const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
             const url = URL.createObjectURL(blob);
@@ -2007,7 +2016,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             if (!deferredInstallPrompt) { showToast('Usá el menú del navegador: Instalar app'); return; }
             deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; closeInstallModal();
         }
-        window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; });
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            if (isQrOnlyMode) return;
+            deferredInstallPrompt = e;
+        });
 
         function openNewVehicleModal() { document.getElementById('newVehicleModal').classList.remove('hidden'); }
         function closeNewVehicleModal() { document.getElementById('newVehicleModal').classList.add('hidden'); }
