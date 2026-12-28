@@ -817,6 +817,15 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         img { max-width: 100%; display: block; }
         .hidden { display: none !important; }
 
+        body.qr-only .topbar,
+        body.qr-only #mechanicView,
+        body.qr-only #btnBackToMechanic {
+            display: none !important;
+        }
+        body.qr-only #clientView {
+            display: block !important;
+        }
+
         body.dark-mode {
             --bg-page: #090d16;
             --card: #111827;
@@ -1416,6 +1425,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         let isQrOnlyMode = false;
 
         function applyQrOnlyMode() {
+            document.body.classList.toggle('qr-only', isQrOnlyMode);
             const topbar = document.querySelector('.topbar');
             const backBtn = document.getElementById('btnBackToMechanic');
             if (topbar) topbar.classList.toggle('hidden', isQrOnlyMode);
