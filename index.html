@@ -819,7 +819,9 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
         body.qr-only .topbar,
         body.qr-only #mechanicView,
-        body.qr-only #btnBackToMechanic {
+        body.qr-only #btnBackToMechanic,
+        body.qr-only #installModal,
+        body.qr-only [onclick*="openInstallModal"] {
             display: none !important;
         }
         body.qr-only #clientView {
@@ -1193,7 +1195,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 </div>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <span id="syncBadge" class="status-pill pill-emerald" title="Estado de sincronización con Supabase">Nube OK</span>
+                <span id="syncBadge" class="status-pill pill-rose" title="Estado de sincronización con Supabase">Solo local</span>
                 <button class="btn btn-emerald btn-sm" onclick="openInstallModal()">Descargar / Instalar App</button>
                 <button class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.08); color:#fff; border-color:rgba(255,255,255,0.2);" onclick="openBrandModal()">Colores y Logo</button>
                 <nav class="mode-switch">
@@ -1315,7 +1317,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                         <span style="font-size:13px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Vehículos</span>
                         <button class="btn btn-primary btn-sm" onclick="openNewVehicleModal()">+ Ingreso</button>
                     </div>
-                    <div id="vehicleList" class="vehicle-list"><button class="vehicle-item active" onclick="selectedVehicleId='veh-corolla-2020'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
+                    <div id="vehicleList" class="vehicle-list"><button class="vehicle-item " onclick="selectedVehicleId='veh-corolla-2020'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
                     <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">Toyota Corolla 2.0 XEi</strong><span class="plate-badge">AE 123 CD</span></div>
                     <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>Lucas Fernández</span><span class="status-pill pill-blue">Reparación</span></div>
                 </button></div>
@@ -1428,8 +1430,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             document.body.classList.toggle('qr-only', isQrOnlyMode);
             const topbar = document.querySelector('.topbar');
             const backBtn = document.getElementById('btnBackToMechanic');
+            const installModal = document.getElementById('installModal');
             if (topbar) topbar.classList.toggle('hidden', isQrOnlyMode);
             if (backBtn) backBtn.classList.toggle('hidden', isQrOnlyMode);
+            if (installModal && isQrOnlyMode) installModal.classList.add('hidden');
         }
 
         function hasSupabaseConfig() {
@@ -1491,30 +1495,31 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             try {
                 const v = localStorage.getItem(STORAGE_KEY);
                 vehicles = v ? JSON.parse(v) : getInitialVehicles();
-            } catch (e) { vehicles = getInitialVehicles(); }
-            if (!Array.isArray(vehicles) || !vehicles.length) vehicles = getInitialVehicles();
-            selectedVehicleId = vehicles[0].id;
-            selectedJobId = vehicles[0].jobs?.[0]?.id || null;
+        function openInstallModal() {
+            if (isQrOnlyMode) return;
+            document.getElementById('installModal').classList.remove('hidden');
         }
-
-        function saveVehiclesLocal() {
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(vehicles)); } catch (e) {}
+        function closeInstallModal() {
+            document.getElementById('installModal').classList.add('hidden');
+            try { localStorage.setItem('bynaranjo_hide_install', '1'); } catch (e) {}
         }
-
-        async function upsertVehicleSupabase(v) {
-            if (!hasSupabaseConfig()) return;
-            setSyncBadge('Guardando...', 'pill-amber');
-            try {
-                const res = await fetch(`${SUPABASE_URL}/rest/v1/vehicles?on_conflict=id`, {
-                    method: 'POST',
-                    headers: {
-                        'apikey': SUPABASE_ANON_KEY,
-                        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-                        'Content-Type': 'application/json',
-                        'Prefer': 'resolution=merge-duplicates'
-                    },
-                    body: JSON.stringify([{ id: v.id, data: v, updated_at: new Date().toISOString() }])
-                });
+        function downloadAppHtml() {
+            const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'index.html';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        async function installApp() {
+            if (!deferredInstallPrompt) { showToast('Usá el menú del navegador: Instalar app'); return; }
+            deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; closeInstallModal();
+        }
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            if (isQrOnlyMode) return;
+            deferredInstallPrompt = e;
+        });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 setSyncBadge('Nube OK', 'pill-emerald');
             } catch (e) {
