@@ -1365,7 +1365,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         <section id="clientView" class="hidden">
             <div class="client-shell">
                 <div class="no-print" style="display:flex; gap:8px; margin-bottom:12px;">
-                    <button class="btn btn-outline btn-sm" style="flex:1;" onclick="setMode('mechanic')">← Volver al Panel</button>
+                    <button id="btnBackToMechanic" class="btn btn-outline btn-sm" style="flex:1;" onclick="setMode('mechanic')">← Volver al Panel</button>
                     <button class="btn btn-dark btn-sm" style="flex:1;" onclick="window.print()">Descargar / Imprimir PDF</button>
                 </div>
                 <div id="clientReportContent"></div>
@@ -1411,6 +1411,14 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         let clientSelectedJobId = null;
         let deferredInstallPrompt = null;
         let toastTimer = null;
+        let isQrOnlyMode = false;
+
+        function applyQrOnlyMode() {
+            const topbar = document.querySelector('.topbar');
+            const backBtn = document.getElementById('btnBackToMechanic');
+            if (topbar) topbar.classList.toggle('hidden', isQrOnlyMode);
+            if (backBtn) backBtn.classList.toggle('hidden', isQrOnlyMode);
+        }
 
         function hasSupabaseConfig() {
             return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('PEGA_AQUI'));
@@ -1607,6 +1615,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         }
 
         function setMode(mode) {
+            if (isQrOnlyMode && mode === 'mechanic') return;
             currentMode = mode;
             const isMech = mode === 'mechanic';
             document.getElementById('mechanicView').classList.toggle('hidden', !isMech);
@@ -1989,8 +1998,14 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             loadLocal();
             applyBrandTheme();
             const rep = new URLSearchParams(window.location.search).get('reporte');
-            if (rep && vehicles.some(v => v.id === rep)) { selectedVehicleId = rep; setMode('client'); }
-            else renderMechanicView();
+            if (rep) {
+                isQrOnlyMode = true;
+                applyQrOnlyMode();
+                if (vehicles.some(v => v.id === rep)) selectedVehicleId = rep;
+                setMode('client');
+            } else {
+                renderMechanicView();
+            }
             await syncFromSupabase(false);
         });
     </script>
