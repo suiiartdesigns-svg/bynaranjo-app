@@ -771,6 +771,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link id="manifestLink" rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22ByNaranjo%22%7D">
     <title>ByNaranjo — Historia Clínica Digital</title>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" crossorigin="anonymous"></script>
     <style>
         :root {
             --bg: #0f172a;
@@ -1183,6 +1184,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 </div>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span id="syncBadge" class="status-pill pill-emerald" title="Estado de sincronización con Supabase">Nube OK</span>
                 <button class="btn btn-emerald btn-sm" onclick="openInstallModal()">Descargar / Instalar App</button>
                 <button class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.08); color:#fff; border-color:rgba(255,255,255,0.2);" onclick="openBrandModal()">Colores y Logo</button>
                 <nav class="mode-switch">
@@ -1306,6 +1308,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                     <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">Toyota Corolla 2.0 XEi</strong><span class="plate-badge">AE 123 CD</span></div>
                     <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>Lucas Fernández</span><span class="status-pill pill-blue">Reparación</span></div>
                 </button></div>
+                    <button class="btn btn-outline btn-sm btn-full" style="margin-top:10px;" onclick="syncFromSupabase(true)">↻ Sincronizar nube</button>
                 </aside>
                 <div id="mechanicEditor"><div class="card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                 <div><h1 style="font-size:21px; font-weight:800;">Toyota Corolla 2.0 XEi (2020) <span class="plate-badge">AE 123 CD</span></h1>
@@ -1371,6 +1374,13 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     </main>
 
     <script>
+        // ==========================================
+        // CONFIGURACIÓN DE SUPABASE (PASO 4)
+        // ==========================================
+        const SUPABASE_URL = 'https://xsdebywfartrfbzyddkg.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhzZGVieXdmYXJ0cmZienlkZGtnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0ODI5NDcsImV4cCI6MjExNDA1ODk0N30.oSDsDMmxHMD5DARUFikyzob-6j_myPRlN8BVp6o_V4w';
+        const SUPABASE_BUCKET = 'vehicle-photos';
+
         const STORAGE_KEY = 'bynaranjo_vehicles_v1';
         const BRAND_KEY = 'bynaranjo_brand_v1';
 
@@ -1402,12 +1412,23 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         let deferredInstallPrompt = null;
         let toastTimer = null;
 
+        function hasSupabaseConfig() {
+            return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('PEGA_AQUI'));
+        }
+
+        function setSyncBadge(text, cls) {
+            const el = document.getElementById('syncBadge');
+            if (!el) return;
+            el.textContent = text;
+            el.className = `status-pill ${cls}`;
+        }
+
         function showToast(msg) {
             const el = document.getElementById('toast');
             el.textContent = msg;
             el.classList.add('show');
             clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+            toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
         }
 
         function makeSvgPhoto(title, subtitle, bgHex, accentHex, badgeText) {
@@ -1442,7 +1463,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             }];
         }
 
-        function loadAll() {
+        function loadLocal() {
             try {
                 const b = localStorage.getItem(BRAND_KEY);
                 if (b) brandConfig = { ...brandConfig, ...JSON.parse(b) };
@@ -1456,8 +1477,86 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             selectedJobId = vehicles[0].jobs?.[0]?.id || null;
         }
 
-        function saveVehicles() {
+        function saveVehiclesLocal() {
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(vehicles)); } catch (e) {}
+        }
+
+        async function upsertVehicleSupabase(v) {
+            if (!hasSupabaseConfig()) return;
+            setSyncBadge('Guardando...', 'pill-amber');
+            try {
+                const res = await fetch(`${SUPABASE_URL}/rest/v1/vehicles?on_conflict=id`, {
+                    method: 'POST',
+                    headers: {
+                        'apikey': SUPABASE_ANON_KEY,
+                        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+                        'Content-Type': 'application/json',
+                        'Prefer': 'resolution=merge-duplicates'
+                    },
+                    body: JSON.stringify([{ id: v.id, data: v, updated_at: new Date().toISOString() }])
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                setSyncBadge('Nube OK', 'pill-emerald');
+            } catch (e) {
+                setSyncBadge('Solo local', 'pill-rose');
+            }
+        }
+
+        async function syncFromSupabase(notify = false) {
+            if (!hasSupabaseConfig()) { setSyncBadge('Local', 'pill-slate'); return; }
+            setSyncBadge('Cargando...', 'pill-amber');
+            try {
+                const res = await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=id,data&order=updated_at.desc`, {
+                    headers: {
+                        'apikey': SUPABASE_ANON_KEY,
+                        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
+                    }
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const rows = await res.json();
+                if (Array.isArray(rows) && rows.length) {
+                    const remote = rows.map(r => r.data).filter(Boolean);
+                    if (remote.length) {
+                        vehicles = remote;
+                        saveVehiclesLocal();
+                        const rep = new URLSearchParams(window.location.search).get('reporte');
+                        if (rep && vehicles.some(v => v.id === rep)) selectedVehicleId = rep;
+                        else if (!vehicles.some(v => v.id === selectedVehicleId)) selectedVehicleId = vehicles[0].id;
+                        selectedJobId = getSelectedVehicle().jobs?.[0]?.id || null;
+                        if (currentMode === 'client') renderClientView(); else renderMechanicView();
+                    }
+                } else {
+                    for (const v of vehicles) await upsertVehicleSupabase(v);
+                }
+                setSyncBadge('Nube OK', 'pill-emerald');
+                if (notify) showToast('Sincronizado con Supabase');
+            } catch (e) {
+                setSyncBadge('Solo local', 'pill-rose');
+                if (notify) showToast('No se pudo conectar a Supabase');
+            }
+        }
+
+        async function uploadPhotoToStorage(file, vehicleId, folder) {
+            if (!hasSupabaseConfig()) return null;
+            const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const path = `${vehicleId}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+            const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${path}`, {
+                method: 'POST',
+                headers: {
+                    'apikey': SUPABASE_ANON_KEY,
+                    'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+                    'Content-Type': file.type || 'image/jpeg',
+                    'x-upsert': 'true'
+                },
+                body: file
+            });
+            if (!res.ok) return null;
+            return `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${path}`;
+        }
+
+        function persistVehicle(v) {
+            saveVehiclesLocal();
+            upsertVehicleSupabase(v);
         }
 
         function saveBrand() {
@@ -1531,14 +1630,14 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         function updateField(field, value) {
             const v = getSelectedVehicle();
             v[field] = value;
-            saveVehicles();
+            persistVehicle(v);
             renderMechanicView();
         }
 
         function setStage(stageId) {
             const v = getSelectedVehicle();
             v.stage = stageId;
-            saveVehicles();
+            persistVehicle(v);
             renderMechanicView();
             if (stageId === 6 && String(v.phone || '').replace(/\D/g, '')) {
                 window.open(getWhatsAppUrl(v), '_blank', 'noopener,noreferrer');
@@ -1551,7 +1650,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             v.diagnosisTags = v.diagnosisTags || [];
             const i = v.diagnosisTags.indexOf(tag);
             if (i >= 0) v.diagnosisTags.splice(i, 1); else v.diagnosisTags.push(tag);
-            saveVehicles();
+            persistVehicle(v);
             renderMechanicView();
         }
 
@@ -1562,14 +1661,14 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             if (!desc) return;
             const v = getSelectedVehicle();
             v.items.push({ id: 'it-' + Date.now(), type, description: desc, price });
-            saveVehicles();
+            persistVehicle(v);
             renderMechanicView();
         }
 
         function removeItem(id) {
             const v = getSelectedVehicle();
             v.items = v.items.filter(i => i.id !== id);
-            saveVehicles();
+            persistVehicle(v);
             renderMechanicView();
         }
 
@@ -1581,7 +1680,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             const job = { id: 'job-' + Date.now(), name, subtitle, before: [], process: [], after: [] };
             v.jobs.push(job);
             selectedJobId = job.id;
-            saveVehicles();
+            persistVehicle(v);
             renderMechanicView();
         }
 
@@ -1592,13 +1691,19 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             const job = v.jobs.find(j => j.id === jobId);
             if (!job) return;
             let loaded = 0;
-            files.forEach(file => {
-                const r = new FileReader();
-                r.onload = (e) => {
-                    job[phase].push({ id: 'ph-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), src: e.target.result, caption: '' });
-                    if (++loaded === files.length) { saveVehicles(); renderMechanicView(); showToast('Fotos subidas'); }
-                };
-                r.readAsDataURL(file);
+            files.forEach(async (file) => {
+                const cloudUrl = await uploadPhotoToStorage(file, v.id, `${jobId}-${phase}`);
+                if (cloudUrl) {
+                    job[phase].push({ id: 'ph-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), src: cloudUrl, caption: '' });
+                    if (++loaded === files.length) { persistVehicle(v); renderMechanicView(); showToast('Fotos subidas a Supabase'); }
+                } else {
+                    const r = new FileReader();
+                    r.onload = (e) => {
+                        job[phase].push({ id: 'ph-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), src: e.target.result, caption: '' });
+                        if (++loaded === files.length) { persistVehicle(v); renderMechanicView(); showToast('Fotos guardadas local'); }
+                    };
+                    r.readAsDataURL(file);
+                }
             });
         }
 
@@ -1607,21 +1712,26 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             const job = v.jobs.find(j => j.id === jobId);
             if (!job) return;
             job[phase] = job[phase].filter(p => p.id !== photoId);
-            saveVehicles();
+            persistVehicle(v);
             renderMechanicView();
         }
 
-        function uploadBackstagePhoto(event) {
+        async function uploadBackstagePhoto(event) {
             const file = event.target.files?.[0];
             if (!file) return;
             const tag = document.getElementById('newBsTag').value;
             const caption = document.getElementById('newBsCaption').value.trim();
+            const v = getSelectedVehicle();
+            const cloudUrl = await uploadPhotoToStorage(file, v.id, 'backstage');
+            if (cloudUrl) {
+                v.backstage.unshift({ id: 'bs-' + Date.now(), tag, caption, src: cloudUrl });
+                persistVehicle(v); renderMechanicView(); showToast('Backstage en nube');
+                return;
+            }
             const r = new FileReader();
             r.onload = (e) => {
-                const v = getSelectedVehicle();
                 v.backstage.unshift({ id: 'bs-' + Date.now(), tag, caption, src: e.target.result });
-                saveVehicles();
-                renderMechanicView();
+                persistVehicle(v); renderMechanicView();
             };
             r.readAsDataURL(file);
         }
@@ -1652,7 +1762,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                     return `<div class="phase-block">
                         <div class="phase-head"><span class="status-pill" style="background:${color}; color:#fff;">${label} (${arr.length})</span>
                         <label class="btn btn-outline btn-sm" style="cursor:pointer;">+ Subir foto(s)<input type="file" accept="image/*" multiple class="hidden" onchange="uploadJobPhotos(event,'${activeJob.id}','${key}')"></label></div>
-                        ${arr.length ? `<div class="photo-grid">${arr.map(p => `<div class="photo-card"><div class="photo-wrap"><img src="${p.src}" alt="${label}"><button class="photo-del" onclick="deleteJobPhoto('${activeJob.id}','${key}','${p.id}')">✕</button></div><div class="photo-body"><input class="input" value="${(p.caption || '').replace(/"/g, '&quot;')}" onchange="const ph=getSelectedVehicle().jobs.find(j=>j.id==='${activeJob.id}')['${key}'].find(x=>x.id==='${p.id}'); if(ph){ph.caption=this.value; saveVehicles();}"></div></div>`).join('')}</div>` : `<div class="empty-dashed">Sin fotos en ${label}.</div>`}
+                        ${arr.length ? `<div class="photo-grid">${arr.map(p => `<div class="photo-card"><div class="photo-wrap"><img src="${p.src}" alt="${label}"><button class="photo-del" onclick="deleteJobPhoto('${activeJob.id}','${key}','${p.id}')">✕</button></div><div class="photo-body"><input class="input" value="${(p.caption || '').replace(/"/g, '&quot;')}" onchange="const veh=getSelectedVehicle(); const ph=veh.jobs.find(j=>j.id==='${activeJob.id}')['${key}'].find(x=>x.id==='${p.id}'); if(ph){ph.caption=this.value; persistVehicle(veh);}"></div></div>`).join('')}</div>` : `<div class="empty-dashed">Sin fotos en ${label}.</div>`}
                     </div>`;
                 };
                 editor.innerHTML = header + tabs + `<div class="card">
@@ -1778,15 +1888,32 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         function drawLocalQR(canvas, text) {
             if (!canvas) return;
             const ctx = canvas.getContext('2d');
-            const n = 21, cell = Math.floor((canvas.width - 16) / n), off = Math.floor((canvas.width - cell * n) / 2);
-            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-            let h = 2166136261;
-            for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
-            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-                h ^= h << 13; h ^= h >>> 17; h ^= h << 5;
-                const finder = (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
-                if (finder || (h >>> 0) % 2 === 0) { ctx.fillStyle = '#0f172a'; ctx.fillRect(off + c * cell, off + r * cell, cell, cell); }
+            if (typeof qrcode === 'function') {
+                const qr = qrcode(0, 'M');
+                qr.addData(text);
+                qr.make();
+                const count = qr.getModuleCount();
+                const pad = 8;
+                const cell = Math.floor((canvas.width - pad * 2) / count);
+                const off = Math.floor((canvas.width - cell * count) / 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#0f172a';
+                for (let r = 0; r < count; r++) {
+                    for (let c = 0; c < count; c++) {
+                        if (qr.isDark(r, c)) {
+                            ctx.fillRect(off + c * cell, off + r * cell, cell, cell);
+                        }
+                    }
+                }
+                return;
             }
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Error cargando QR', canvas.width / 2, canvas.height / 2);
         }
 
         function openQrModal() {
@@ -1824,7 +1951,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = url; a.download = 'bynaranjo-app.html';
+            a.href = url; a.download = 'index.html';
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
@@ -1855,15 +1982,16 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 items: [], jobs: [], backstage: []
             };
             vehicles.unshift(veh); selectedVehicleId = veh.id; selectedJobId = null; mechanicSubTab = 'ficha';
-            saveVehicles(); closeNewVehicleModal(); renderMechanicView(); showToast('Ingreso creado');
+            persistVehicle(veh); closeNewVehicleModal(); renderMechanicView(); showToast('Ingreso creado');
         }
 
-        window.addEventListener('DOMContentLoaded', () => {
-            loadAll();
+        window.addEventListener('DOMContentLoaded', async () => {
+            loadLocal();
             applyBrandTheme();
             const rep = new URLSearchParams(window.location.search).get('reporte');
             if (rep && vehicles.some(v => v.id === rep)) { selectedVehicleId = rep; setMode('client'); }
             else renderMechanicView();
+            await syncFromSupabase(false);
         });
     </script>
 
