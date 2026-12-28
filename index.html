@@ -1260,6 +1260,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 <div id="qrUrlText" style="font-size:10px; color:#94a3b8; margin-top:4px; word-break:break-all;"></div>
             </div>
             <div style="display:flex; flex-direction:column; gap:8px;">
+                <a id="qrWhatsAppLink" class="btn-wa" target="_blank" rel="noopener noreferrer" href="#">Enviar link por WhatsApp</a>
+                <button class="btn btn-outline btn-full" onclick="copyQrLink()">Copiar enlace del QR</button>
                 <button class="btn btn-primary btn-full" onclick="closeQrModal(); setMode('client');">Simular escaneo (Ver como cliente)</button>
                 <button class="btn btn-dark btn-full" onclick="window.print()">Imprimir / Guardar PDF</button>
             </div>
@@ -1928,6 +1930,14 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         function openQrModal() {
             const v = getSelectedVehicle();
             const url = window.location.protocol.startsWith('http') ? `${window.location.origin}${window.location.pathname}?reporte=${encodeURIComponent(v.id)}` : `https://bynaranjo.local/reporte/${v.id}`;
+            const phone = String(v.phone || '').replace(/\D/g, '');
+            const waText = `Hola ${v.owner || 'cliente'}! Seguí en vivo el estado de tu ${v.brand} ${v.model} (${v.plate}) en ${brandConfig.name || 'ByNaranjo'}:\n${url}`;
+            const waBtn = document.getElementById('qrWhatsAppLink');
+            if (waBtn) {
+                waBtn.href = phone
+                    ? `https://wa.me/${phone}?text=${encodeURIComponent(waText)}`
+                    : `https://wa.me/?text=${encodeURIComponent(waText)}`;
+            }
             document.getElementById('qrStickerBrand').textContent = `${brandConfig.name || 'ByNaranjo'} • Historia Clínica`;
             document.getElementById('qrStickerTitle').textContent = `${v.brand} ${v.model} (${v.year})`;
             document.getElementById('qrStickerPlate').textContent = v.plate;
@@ -1935,6 +1945,20 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             document.getElementById('qrUrlText').textContent = url;
             drawLocalQR(document.getElementById('qrCanvas'), url);
             document.getElementById('qrModal').classList.remove('hidden');
+        }
+        function copyQrLink() {
+            const url = document.getElementById('qrUrlText')?.textContent || '';
+            if (!url) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(() => showToast('Enlace copiado')).catch(() => showToast('No se pudo copiar'));
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = url;
+                document.body.appendChild(ta);
+                ta.select();
+                try { document.execCommand('copy'); showToast('Enlace copiado'); } catch (e) { showToast('No se pudo copiar'); }
+                ta.remove();
+            }
         }
         function closeQrModal() { document.getElementById('qrModal').classList.add('hidden'); }
 
