@@ -770,7 +770,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="ByNaranjo">
-    <link id="manifestLink" rel="manifest" href="blob:https://3ojkuv2sjtkdu0phow080mltxk7kgzqgsvj1h4zvcbu9msc40g-h1045175073.scf.usercontent.goog/aa485d3a-21d5-4a42-86cf-52ac507818ad">
     <title>ByNaranjo — Historia Clínica Digital</title>
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" crossorigin="anonymous"></script>
     <style>
@@ -818,11 +817,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         img { max-width: 100%; display: block; }
         .hidden { display: none !important; }
 
+        /* Modo solo cliente cuando se escanea el QR (?reporte=...) */
         body.qr-only .topbar,
         body.qr-only #mechanicView,
-        body.qr-only #btnBackToMechanic,
-        body.qr-only #installModal,
-        body.qr-only [onclick*="openInstallModal"] {
+        body.qr-only #btnBackToMechanic {
             display: none !important;
         }
         body.qr-only #clientView {
@@ -1192,12 +1190,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 <div class="brand-icon" aria-hidden="true">BY</div>
                 <div>
                     <div class="brand-title"><span class="brand-logo-wordmark">ByNaranjo</span></div>
-                    <div class="brand-sub">Historia Clínica Digital • App PWA</div>
+                    <div class="brand-sub">Historia Clínica Digital</div>
                 </div>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span id="syncBadge" class="status-pill pill-emerald" title="Estado de sincronización con Supabase">Nube OK</span>
-                <button class="btn btn-emerald btn-sm" onclick="openInstallModal()">Descargar / Instalar App</button>
+                <button id="btnInstallApp" class="btn btn-emerald btn-sm" onclick="openInstallModal()">Descargar / Instalar App</button>
                 <button class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.08); color:#fff; border-color:rgba(255,255,255,0.2);" onclick="openBrandModal()">Colores y Logo</button>
                 <nav class="mode-switch">
                     <button id="btnModeMechanic" class="mode-btn active" onclick="setMode('mechanic')">Panel del Mecánico</button>
@@ -1206,6 +1204,23 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             </div>
         </div>
     </header>
+
+    <div id="installModal" class="modal-backdrop no-print" onclick="if(event.target===this) closeInstallModal()">
+        <div class="modal-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3 style="font-size:17px; font-weight:800;">Descargar / Instalar App</h3>
+                <button onclick="closeInstallModal()" style="font-size:20px; color:var(--text-muted);">✕</button>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <button id="btnTriggerPwa" class="btn btn-emerald btn-full" onclick="triggerPwaInstall()">Instalar App ahora (PWA)</button>
+                <button class="btn btn-dark btn-full" onclick="downloadHtmlFile()">Descargar archivo (.html)</button>
+                <div style="font-size:12px; color:var(--text-muted); background:var(--card-soft); border:1px solid var(--border); border-radius:12px; padding:10px 12px; line-height:1.5;">
+                    <div><strong>Android / Chrome:</strong> menú <strong>⋮</strong> → <em>Agregar a la pantalla principal</em> / <em>Instalar aplicación</em>.</div>
+                    <div><strong>iPhone / Safari:</strong> <em>Compartir</em> → <em>Agregar a inicio</em>.</div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <div id="brandModal" class="modal-backdrop hidden no-print" onclick="if(event.target===this) closeBrandModal()">
         <div class="modal-box">
@@ -1237,23 +1252,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 </div>
             </div>
             <div style="margin-top:16px;"><button class="btn btn-primary btn-full" onclick="closeBrandModal()">Listo</button></div>
-        </div>
-    </div>
-
-    <div id="installModal" class="modal-backdrop no-print" onclick="if(event.target===this) closeInstallModal()">
-        <div class="modal-box">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                <h3 style="font-size:17px; font-weight:800;">Descargar / Instalar App</h3>
-                <button onclick="closeInstallModal()" style="font-size:20px; color:var(--text-muted);">✕</button>
-            </div>
-            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
-                <button id="btnTriggerNativeInstall" class="btn btn-emerald btn-full" onclick="installApp()">Instalar App ahora (PWA)</button>
-                <button class="btn btn-dark btn-full" onclick="downloadAppHtml()">Descargar archivo (.html)</button>
-            </div>
-            <div style="background:var(--card-soft); border:1px solid var(--border); border-radius:12px; padding:12px; font-size:12px; color:var(--text-muted);">
-                <strong>Android / Chrome:</strong> menú ⋮ → <em>Instalar aplicación</em>.<br>
-                <strong>iPhone / Safari:</strong> <em>Compartir</em> → <em>Agregar a inicio</em>.
-            </div>
         </div>
     </div>
 
@@ -1320,7 +1318,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                     </div>
                     <div id="vehicleList" class="vehicle-list"><button class="vehicle-item active" onclick="selectedVehicleId='veh-corolla-2020'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
                     <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">Toyota Corolla 2.0 XEi</strong><span class="plate-badge">AE 123 CD</span></div>
-                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>Lucas Fernández</span><span class="status-pill pill-blue">Reparación</span></div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>Lucas Fernández</span><span class="status-pill pill-blue">Diagnóstico</span></div>
+                </button><button class="vehicle-item " onclick="selectedVehicleId='veh-1798513017041'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
+                    <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">Volkswaguen Sabeiro</strong><span class="plate-badge">HDA597</span></div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>gaston rivero</span><span class="status-pill pill-blue">Pruebas</span></div>
                 </button></div>
                     <button class="btn btn-outline btn-sm btn-full" style="margin-top:10px;" onclick="syncFromSupabase(true)">↻ Sincronizar nube</button>
                 </aside>
@@ -1335,23 +1336,23 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             </div>
                 <div class="card">
                     <h2 class="section-title">Estado en Vivo</h2>
-                    <div class="stepper-grid"><button class="step-btn done" onclick="setStage(1)"><span class="step-num">1</span><span class="step-label">Ingresado</span></button><button class="step-btn done" onclick="setStage(2)"><span class="step-num">2</span><span class="step-label">Diagnóstico</span></button><button class="step-btn done" onclick="setStage(3)"><span class="step-num">3</span><span class="step-label">Esperando Repuestos</span></button><button class="step-btn current" onclick="setStage(4)"><span class="step-num">4</span><span class="step-label">En Reparación</span></button><button class="step-btn " onclick="setStage(5)"><span class="step-num">5</span><span class="step-label">Pruebas y Control</span></button><button class="step-btn " onclick="setStage(6)"><span class="step-num">6</span><span class="step-label">Listo para Retirar</span></button></div>
+                    <div class="stepper-grid"><button class="step-btn done" onclick="setStage(1)"><span class="step-num">1</span><span class="step-label">Ingresado</span></button><button class="step-btn current" onclick="setStage(2)"><span class="step-num">2</span><span class="step-label">Diagnóstico</span></button><button class="step-btn " onclick="setStage(3)"><span class="step-num">3</span><span class="step-label">Esperando Repuestos</span></button><button class="step-btn " onclick="setStage(4)"><span class="step-num">4</span><span class="step-label">En Reparación</span></button><button class="step-btn " onclick="setStage(5)"><span class="step-num">5</span><span class="step-label">Pruebas y Control</span></button><button class="step-btn " onclick="setStage(6)"><span class="step-num">6</span><span class="step-label">Listo para Retirar</span></button></div>
                     
                 </div>
                 <div class="card">
                     <h2 class="section-title">Diagnóstico Inicial</h2>
-                    <textarea class="textarea" onchange="updateField('diagnosisText', this.value)">Ruido al doblar por fuelle roto y pastillas delanteras al límite.</textarea>
-                    <div class="diag-chips"><button type="button" class="diag-chip active" onclick="toggleDiagnosisTag('Cambio de partes')">✓ Cambio de partes</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Service')">Service</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Reparación / Ajuste')">Reparación / Ajuste</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Control eléctrico')">Control eléctrico</button><button type="button" class="diag-chip active" onclick="toggleDiagnosisTag('Frenos / Seguridad')">✓ Frenos / Seguridad</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Alineación / Tren delantero')">Alineación / Tren delantero</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Revisión futura')">Revisión futura</button></div>
+                    <textarea class="textarea" onchange="updateField('diagnosisText', this.value)">Cambio de parabrisas sin burletes</textarea>
+                    <div class="diag-chips"><button type="button" class="diag-chip active" onclick="toggleDiagnosisTag('Cambio de partes')">✓ Cambio de partes</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Service')">Service</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Reparación / Ajuste')">Reparación / Ajuste</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Control eléctrico')">Control eléctrico</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Frenos / Seguridad')">Frenos / Seguridad</button><button type="button" class="diag-chip " onclick="toggleDiagnosisTag('Alineación / Tren delantero')">Alineación / Tren delantero</button><button type="button" class="diag-chip active" onclick="toggleDiagnosisTag('Revisión futura')">✓ Revisión futura</button></div>
                 </div>
                 <div class="card">
                     <h2 class="section-title">Datos del Service y Cliente</h2>
                     <div class="form-grid-4">
-                        <div class="field"><label>Teléfono / WhatsApp</label><input class="input" value="5492901551234" onchange="updateField('phone', this.value)"></div>
+                        <div class="field"><label>Teléfono / WhatsApp</label><input class="input" value="2901657770" onchange="updateField('phone', this.value)"></div>
                         <div class="field"><label>KM actual</label><input type="number" class="input" value="74500" onchange="updateField('km', Number(this.value))"></div>
                         <div class="field"><label>Próx. service (fecha)</label><input type="date" class="input" value="2026-12-28" onchange="updateField('nextServiceDate', this.value)"></div>
                         <div class="field"><label>Próx. service (km)</label><input type="number" class="input" value="84500" onchange="updateField('nextServiceKm', Number(this.value))"></div>
                     </div>
-                    <div class="field" style="margin-top:12px;"><label>Recomendaciones</label><textarea class="textarea" onchange="updateField('recommendations', this.value)">Controlar alineación en 3.000 km.</textarea></div>
+                    <div class="field" style="margin-top:12px;"><label>Recomendaciones</label><textarea class="textarea" onchange="updateField('recommendations', this.value)">Deja que seque por que te va a gotear</textarea></div>
                 </div>
                 <div class="card">
                     <h2 class="section-title">Presupuesto (Arreglos = Mano de obra)</h2>
@@ -1361,16 +1362,16 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                         <input id="newItemPrice" type="number" class="input" placeholder="Precio $">
                         <button class="btn btn-primary" onclick="addItem()">+ Agregar</button>
                     </div>
-                    <div class="item-row"><div><span class="status-pill pill-blue">Repuesto</span> <strong>Kit homocinética + fuelle</strong></div><div style="display:flex; gap:10px; align-items:center;"><strong>$ 98.000</strong><button class="btn btn-danger-soft btn-sm" onclick="removeItem('i1')">✕</button></div></div><div class="item-row"><div><span class="status-pill pill-slate">Mano de obra</span> <strong>Cambio de homocinética y limpieza</strong></div><div style="display:flex; gap:10px; align-items:center;"><strong>$ 85.000</strong><button class="btn btn-danger-soft btn-sm" onclick="removeItem('i2')">✕</button></div></div>
+                    
                     <div class="form-grid" style="margin-top:12px;">
                         <div class="field"><label>Tipo descuento</label><select class="select" onchange="updateField('discountType', this.value)"><option value="percent" selected="">%</option><option value="fixed">$</option></select></div>
                         <div class="field"><label>Descuento</label><input type="number" class="input" value="10" onchange="updateField('discountValue', Number(this.value))"></div>
                     </div>
                     <div class="totals-box">
-                        <div class="totals-line"><span>Repuestos</span><span>$ 98.000</span></div>
-                        <div class="totals-line"><span>Mano de obra (Arreglos)</span><span>$ 85.000</span></div>
-                        <div class="totals-line"><span>Descuento</span><span>- $ 18.300</span></div>
-                        <div class="totals-final"><span>TOTAL FINAL</span><span>$ 164.700</span></div>
+                        <div class="totals-line"><span>Repuestos</span><span>$ 0</span></div>
+                        <div class="totals-line"><span>Mano de obra (Arreglos)</span><span>$ 0</span></div>
+                        <div class="totals-line"><span>Descuento</span><span>- $ 0</span></div>
+                        <div class="totals-final"><span>TOTAL FINAL</span><span>$ 0</span></div>
                     </div>
                 </div></div>
             </div>
@@ -1389,7 +1390,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
     <script>
         // ==========================================
-        // CONFIGURACIÓN DE SUPABASE (PASO 4)
+        // CONFIGURACIÓN DE SUPABASE
         // ==========================================
         const SUPABASE_URL = 'https://xsdebywfartrfbzyddkg.supabase.co';
         const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhzZGVieXdmYXJ0cmZienlkZGtnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0ODI5NDcsImV4cCI6MjExNDA1ODk0N30.oSDsDMmxHMD5DARUFikyzob-6j_myPRlN8BVp6o_V4w';
@@ -1416,14 +1417,13 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
         const DIAGNOSIS_OPTIONS = ['Cambio de partes', 'Service', 'Reparación / Ajuste', 'Control eléctrico', 'Frenos / Seguridad', 'Alineación / Tren delantero', 'Revisión futura'];
 
-        let brandConfig = { name: 'ByNaranjo', tagline: 'Historia Clínica Digital • App PWA', logoDataUrl: '', paletteKey: 'naranjo', darkMode: false };
+        let brandConfig = { name: 'ByNaranjo', tagline: 'Historia Clínica Digital', logoDataUrl: '', paletteKey: 'naranjo', darkMode: false };
         let vehicles = [];
         let selectedVehicleId = null;
         let currentMode = 'mechanic';
         let mechanicSubTab = 'ficha';
         let selectedJobId = null;
         let clientSelectedJobId = null;
-        let deferredInstallPrompt = null;
         let toastTimer = null;
         let isQrOnlyMode = false;
 
@@ -1431,36 +1431,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             document.body.classList.toggle('qr-only', isQrOnlyMode);
             const topbar = document.querySelector('.topbar');
             const backBtn = document.getElementById('btnBackToMechanic');
-            const installModal = document.getElementById('installModal');
-            const manifestLink = document.getElementById('manifestLink');
             if (topbar) topbar.classList.toggle('hidden', isQrOnlyMode);
             if (backBtn) backBtn.classList.toggle('hidden', isQrOnlyMode);
-            if (installModal && isQrOnlyMode) installModal.classList.add('hidden');
-            if (manifestLink && isQrOnlyMode) manifestLink.removeAttribute('href');
-        }
-
-        function setupPwaManifest() {
-            if (isQrOnlyMode) return;
-            const manifestLink = document.getElementById('manifestLink');
-            if (!manifestLink) return;
-            const name = (brandConfig.name || 'ByNaranjo').trim() || 'ByNaranjo';
-            const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#ea580c"/><text x="96" y="118" font-family="Arial,sans-serif" font-size="78" font-weight="bold" fill="#ffffff" text-anchor="middle">${name.slice(0, 2).toUpperCase()}</text></svg>`;
-            const iconUrl = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(iconSvg);
-            const manifest = {
-                name: name,
-                short_name: name.slice(0, 12),
-                start_url: window.location.origin + window.location.pathname,
-                scope: window.location.origin + window.location.pathname,
-                display: 'standalone',
-                background_color: '#0f172a',
-                theme_color: '#ea580c',
-                icons: [
-                    { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
-                    { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
-                ]
-            };
-            const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-            manifestLink.href = URL.createObjectURL(blob);
         }
 
         function hasSupabaseConfig() {
@@ -1659,6 +1631,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             const phone = String(v.phone || '').replace(/\D/g, '');
             const msg = `Hola ${v.owner || 'cliente'}! Tu ${v.brand} ${v.model} (${v.plate}) está LISTO PARA RETIRAR en ${brandConfig.name || 'ByNaranjo'}. Total: ${fmtARS(t.total)}.`;
             return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+        }
+
+        function getReportUrl(v) {
+            const base = window.location.origin + window.location.pathname;
+            return `${base}?reporte=${encodeURIComponent(v.id)}`;
         }
 
         function setMode(mode) {
@@ -1927,101 +1904,96 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                     ${!activeJob ? v.jobs.map(j => {
                         const thumb = j.after?.[0]?.src || j.process?.[0]?.src || j.before?.[0]?.src || '';
                         return `<button class="client-job-card" onclick="clientSelectedJobId='${j.id}'; renderClientView();"><div class="client-job-thumb">${thumb ? `<img src="${thumb}" alt="${j.name}">` : ''}</div><div style="flex:1;"><strong>${j.name}</strong><div style="font-size:11px; color:var(--text-muted);">${j.subtitle || ''}</div></div></button>`;
-                    }).join('') : ['before', 'process', 'after'].map(k => (activeJob[k] || []).length ? `<div style="margin-bottom:10px;"><span class="status-pill pill-blue" style="margin-bottom:6px;">${k.toUpperCase()}</span><div class="photo-grid" style="grid-template-columns:repeat(2,1fr);">${activeJob[k].map(p => `<div class="photo-card"><div class="photo-wrap"><img src="${p.src}" alt="${k}"></div></div>`).join('')}</div></div>` : '').join('')}
+                    }).join('') : ['before', 'process', 'after'].map(k => (activeJob[k] || []).length ? `<div style="margin-bottom:10px;"><span class="status-pill pill-blue" style="margin-bottom:6px;">${k.toUpperCase()}</span><div class="photo-grid" style="grid-template-columns:repeat(2,1fr);">${activeJob[k].map(p => `<div class="photo-card"><div class="photo-wrap"><img src="${p.src}" alt="${k}"></div><div class="photo-body" style="font-size:11px;">${p.caption || ''}</div></div>`).join('')}</div></div>` : '').join('')}
                 </div>
-                ${v.showBackstageToClient && v.backstage.length ? `<div class="card"><h2 class="section-title">Backstage</h2><div class="photo-grid" style="grid-template-columns:repeat(2,1fr);">${v.backstage.map(b => `<div class="photo-card"><div class="photo-wrap"><img src="${b.src}" alt="${b.tag}"></div><div class="photo-body"><p style="font-size:11px;">${b.caption || ''}</p></div></div>`).join('')}</div></div>` : ''}
+                ${v.showBackstageToClient && v.backstage.length ? `<div class="card"><h2 class="section-title">Backstage del Taller</h2><div class="photo-grid" style="grid-template-columns:repeat(2,1fr);">${v.backstage.map(b => `<div class="photo-card"><div class="photo-wrap"><img src="${b.src}" alt="${b.tag}"><span class="photo-tag" style="background:#ea580c;">${b.tag}</span></div><div class="photo-body" style="font-size:11px;">${b.caption || ''}</div></div>`).join('')}</div></div>` : ''}
                 <div class="card">
-                    <h2 class="section-title">Presupuesto</h2>
+                    <h2 class="section-title">Resumen y Presupuesto</h2>
                     <div class="totals-box" style="margin-top:0;">
                         <div class="totals-line"><span>Repuestos</span><span>${fmtARS(t.partsSum)}</span></div>
                         <div class="totals-line"><span>Mano de obra (Arreglos)</span><span>${fmtARS(t.repairsSum)}</span></div>
                         <div class="totals-line"><span>Descuento</span><span>- ${fmtARS(t.discount)}</span></div>
-                        <div class="totals-final"><span>TOTAL FINAL</span><span>${fmtARS(t.total)}</span></div>
+                        <div class="totals-final"><span>TOTAL</span><span>${fmtARS(t.total)}</span></div>
                     </div>
+                    <p style="font-size:12px; color:var(--text-muted); margin-top:10px;">Próx. service: ${fmtDateAR(v.nextServiceDate)} o ${Number(v.nextServiceKm || 0).toLocaleString('es-AR')} km</p>
                 </div>`;
         }
 
-        function drawLocalQR(canvas, text) {
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
-            if (typeof qrcode === 'function') {
-                const qr = qrcode(0, 'M');
-                qr.addData(text);
-                qr.make();
-                const count = qr.getModuleCount();
-                const pad = 8;
-                const cell = Math.floor((canvas.width - pad * 2) / count);
-                const off = Math.floor((canvas.width - cell * count) / 2);
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                ctx.fillStyle = '#0f172a';
-                for (let r = 0; r < count; r++) {
-                    for (let c = 0; c < count; c++) {
-                        if (qr.isDark(r, c)) {
-                            ctx.fillRect(off + c * cell, off + r * cell, cell, cell);
-                        }
-                    }
-                }
-                return;
-            }
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = '#0f172a';
-            ctx.font = 'bold 12px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('Error cargando QR', canvas.width / 2, canvas.height / 2);
-        }
-
-        function openQrModal() {
-            const v = getSelectedVehicle();
-            const url = window.location.protocol.startsWith('http') ? `${window.location.origin}${window.location.pathname}?reporte=${encodeURIComponent(v.id)}` : `https://bynaranjo.local/reporte/${v.id}`;
-            const phone = String(v.phone || '').replace(/\D/g, '');
-            const waText = `Hola ${v.owner || 'cliente'}! Seguí en vivo el estado de tu ${v.brand} ${v.model} (${v.plate}) en ${brandConfig.name || 'ByNaranjo'}:\n${url}`;
-            const waBtn = document.getElementById('qrWhatsAppLink');
-            if (waBtn) {
-                waBtn.href = phone
-                    ? `https://wa.me/${phone}?text=${encodeURIComponent(waText)}`
-                    : `https://wa.me/?text=${encodeURIComponent(waText)}`;
-            }
-            document.getElementById('qrStickerBrand').textContent = `${brandConfig.name || 'ByNaranjo'} • Historia Clínica`;
-            document.getElementById('qrStickerTitle').textContent = `${v.brand} ${v.model} (${v.year})`;
-            document.getElementById('qrStickerPlate').textContent = v.plate;
-            document.getElementById('qrStickerNext').textContent = `Próx. service: ${fmtDateAR(v.nextServiceDate)} o ${Number(v.nextServiceKm).toLocaleString('es-AR')} km`;
-            document.getElementById('qrUrlText').textContent = url;
-            drawLocalQR(document.getElementById('qrCanvas'), url);
-            document.getElementById('qrModal').classList.remove('hidden');
-        }
-        function copyQrLink() {
-            const url = document.getElementById('qrUrlText')?.textContent || '';
-            if (!url) return;
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(url).then(() => showToast('Enlace copiado')).catch(() => showToast('No se pudo copiar'));
-            } else {
-                const ta = document.createElement('textarea');
-                ta.value = url;
-                document.body.appendChild(ta);
-                ta.select();
-                try { document.execCommand('copy'); showToast('Enlace copiado'); } catch (e) { showToast('No se pudo copiar'); }
-                ta.remove();
-            }
-        }
-        function closeQrModal() { document.getElementById('qrModal').classList.add('hidden'); }
-
         function openBrandModal() {
-            document.getElementById('brandNameInput').value = brandConfig.name || '';
+            document.getElementById('brandNameInput').value = brandConfig.name || 'ByNaranjo';
             document.getElementById('brandTaglineInput').value = brandConfig.tagline || '';
             document.getElementById('btnRemoveBrandLogo').classList.toggle('hidden', !brandConfig.logoDataUrl);
             document.getElementById('brandLogoStatus').textContent = brandConfig.logoDataUrl ? 'Logo cargado' : 'Usando nombre como logo';
-            document.getElementById('brandPaletteGrid').innerHTML = Object.entries(COLOR_PALETTES).map(([k, p]) => `<button type="button" class="palette-btn ${brandConfig.paletteKey === k ? 'active' : ''}" onclick="brandConfig.paletteKey='${k}'; saveBrand(); applyBrandTheme(); openBrandModal(); if(currentMode==='client') renderClientView();"><span class="palette-dot" style="background:${p.primary};"></span><span>${p.name}</span></button>`).join('');
+            document.getElementById('brandPaletteGrid').innerHTML = Object.entries(COLOR_PALETTES).map(([k, p]) => `<button type="button" class="palette-btn ${brandConfig.paletteKey === k ? 'active' : ''}" onclick="brandConfig.paletteKey='${k}'; saveBrand(); applyBrandTheme(); openBrandModal();"><span class="palette-dot" style="background:${p.primary};"></span>${p.name}</button>`).join('');
             document.getElementById('themeLightBtn').classList.toggle('active', !brandConfig.darkMode);
             document.getElementById('themeDarkBtn').classList.toggle('active', Boolean(brandConfig.darkMode));
             document.getElementById('brandModal').classList.remove('hidden');
         }
         function closeBrandModal() { document.getElementById('brandModal').classList.add('hidden'); }
-        function updateBrandField(f, val) { brandConfig[f] = val; saveBrand(); applyBrandTheme(); if (currentMode === 'client') renderClientView(); }
-        function setDarkMode(d) { brandConfig.darkMode = d; saveBrand(); applyBrandTheme(); openBrandModal(); if (currentMode === 'client') renderClientView(); }
-        function uploadBrandLogo(e) { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = ev => { brandConfig.logoDataUrl = ev.target.result || ''; saveBrand(); applyBrandTheme(); openBrandModal(); if (currentMode === 'client') renderClientView(); }; r.readAsDataURL(f); }
-        function clearBrandLogo() { brandConfig.logoDataUrl = ''; saveBrand(); applyBrandTheme(); openBrandModal(); if (currentMode === 'client') renderClientView(); }
+        function updateBrandField(k, v) { brandConfig[k] = v; saveBrand(); applyBrandTheme(); }
+        function setDarkMode(on) { brandConfig.darkMode = Boolean(on); saveBrand(); applyBrandTheme(); openBrandModal(); }
+        function uploadBrandLogo(e) {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = (ev) => { brandConfig.logoDataUrl = ev.target.result; saveBrand(); applyBrandTheme(); openBrandModal(); };
+            r.readAsDataURL(f);
+        }
+        function clearBrandLogo() { brandConfig.logoDataUrl = ''; saveBrand(); applyBrandTheme(); openBrandModal(); }
+
+        function drawRealQR(canvasId, text) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas || typeof qrcode === 'undefined') return;
+            const qr = qrcode(0, 'M');
+            qr.addData(text);
+            qr.make();
+            const count = qr.getModuleCount();
+            const size = 180;
+            const margin = 8;
+            const cell = (size - margin * 2) / count;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, size, size);
+            ctx.fillStyle = '#0f172a';
+            for (let r = 0; r < count; r++) {
+                for (let c = 0; c < count; c++) {
+                    if (qr.isDark(r, c)) {
+                        ctx.fillRect(Math.round(margin + c * cell), Math.round(margin + r * cell), Math.ceil(cell), Math.ceil(cell));
+                    }
+                }
+            }
+        }
+
+        function openQrModal() {
+            const v = getSelectedVehicle();
+            const url = getReportUrl(v);
+            document.getElementById('qrStickerBrand').textContent = `${brandConfig.name || 'ByNaranjo'} • Historia Clínica`;
+            document.getElementById('qrStickerTitle').textContent = `${v.brand} ${v.model} (${v.year})`;
+            document.getElementById('qrStickerPlate').textContent = v.plate;
+            document.getElementById('qrStickerNext').textContent = `Próx. service: ${fmtDateAR(v.nextServiceDate)} o ${Number(v.nextServiceKm || 0).toLocaleString('es-AR')} km`;
+            document.getElementById('qrUrlText').textContent = url;
+
+            const phone = String(v.phone || '').replace(/\D/g, '');
+            const msg = `Hola ${v.owner || ''}! Acá podés seguir en vivo el estado de tu ${v.brand} ${v.model} (${v.plate}) en ${brandConfig.name || 'ByNaranjo'}: ${url}`;
+            document.getElementById('qrWhatsAppLink').href = phone
+                ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
+                : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+
+            document.getElementById('qrModal').classList.remove('hidden');
+            setTimeout(() => drawRealQR('qrCanvas', url), 30);
+        }
+        function closeQrModal() { document.getElementById('qrModal').classList.add('hidden'); }
+        function copyQrLink() {
+            const v = getSelectedVehicle();
+            const url = getReportUrl(v);
+            navigator.clipboard?.writeText(url).then(() => showToast('Enlace del QR copiado')).catch(() => showToast(url));
+        }
+
+        let deferredInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+        });
 
         function openInstallModal() {
             if (isQrOnlyMode) return;
@@ -2029,72 +2001,73 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         }
         function closeInstallModal() {
             document.getElementById('installModal').classList.add('hidden');
-            try { localStorage.setItem('bynaranjo_hide_install', '1'); } catch (e) {}
         }
-        function downloadAppHtml() {
-            const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
+        async function triggerPwaInstall() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                await deferredInstallPrompt.userChoice;
+                deferredInstallPrompt = null;
+                closeInstallModal();
+            } else {
+                showToast('Usá el menú del navegador → Agregar a pantalla principal');
+            }
+        }
+        function downloadHtmlFile() {
+            const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = url; a.download = 'index.html';
-            document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            a.href = url;
+            a.download = 'index.html';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('Archivo index.html descargado');
         }
-        async function installApp() {
-            if (!deferredInstallPrompt) {
-                showToast('En Chrome tocá menú ⋮ → "Agregar a la pantalla principal"');
-                return;
-            }
-            deferredInstallPrompt.prompt();
-            await deferredInstallPrompt.userChoice;
-            deferredInstallPrompt = null;
-            closeInstallModal();
-        }
-        window.addEventListener('beforeinstallprompt', (e) => {
-            // Bloquea el cartel automático del navegador al abrir o recargar la página
-            e.preventDefault();
-            if (isQrOnlyMode) return;
-            deferredInstallPrompt = e;
-        });
 
         function openNewVehicleModal() { document.getElementById('newVehicleModal').classList.remove('hidden'); }
         function closeNewVehicleModal() { document.getElementById('newVehicleModal').classList.add('hidden'); }
         function createVehicle(e) {
             e.preventDefault();
-            const km = Number(document.getElementById('newKm').value) || 0;
             const now = new Date().toISOString().split('T')[0];
-            const veh = {
+            const v = {
                 id: 'veh-' + Date.now(),
                 brand: document.getElementById('newBrand').value.trim(),
                 model: document.getElementById('newModel').value.trim(),
                 plate: document.getElementById('newPlate').value.trim().toUpperCase(),
-                year: Number(document.getElementById('newYear').value) || 2020,
+                year: Number(document.getElementById('newYear').value) || new Date().getFullYear(),
                 owner: document.getElementById('newOwner').value.trim(),
                 phone: document.getElementById('newPhone').value.trim(),
-                km, serviceDate: now, nextServiceDate: now, nextServiceKm: km + 10000,
+                km: Number(document.getElementById('newKm').value) || 0,
+                serviceDate: now, nextServiceDate: now, nextServiceKm: (Number(document.getElementById('newKm').value) || 0) + 10000,
                 stage: 1, lastUpdated: 'Hoy', paymentStatus: 'Pendiente',
                 discountType: 'percent', discountValue: 0, showBackstageToClient: true,
-                diagnosisText: '', diagnosisTags: [], recommendations: '',
-                items: [], jobs: [], backstage: []
+                diagnosisText: '', diagnosisTags: [], recommendations: '', items: [], jobs: [], backstage: []
             };
-            vehicles.unshift(veh); selectedVehicleId = veh.id; selectedJobId = null; mechanicSubTab = 'ficha';
-            persistVehicle(veh); closeNewVehicleModal(); renderMechanicView(); showToast('Ingreso creado');
+            vehicles.unshift(v);
+            selectedVehicleId = v.id;
+            selectedJobId = null;
+            persistVehicle(v);
+            closeNewVehicleModal();
+            renderMechanicView();
+            showToast('Vehículo ingresado');
         }
 
-        window.addEventListener('DOMContentLoaded', async () => {
-            loadLocal();
-            applyBrandTheme();
-            const rep = new URLSearchParams(window.location.search).get('reporte');
-            if (rep) {
-                isQrOnlyMode = true;
-                applyQrOnlyMode();
-                if (vehicles.some(v => v.id === rep)) selectedVehicleId = rep;
-                setMode('client');
-            } else {
-                setupPwaManifest();
-                renderMechanicView();
-            }
-            await syncFromSupabase(false);
-        });
+        loadLocal();
+        applyBrandTheme();
+
+        const params = new URLSearchParams(window.location.search);
+        const rep = params.get('reporte');
+        if (rep) {
+            isQrOnlyMode = true;
+            applyQrOnlyMode();
+            if (vehicles.some(v => v.id === rep)) selectedVehicleId = rep;
+            setMode('client');
+        } else {
+            renderMechanicView();
+        }
+        syncFromSupabase(false);
     </script>
 
 </body></html>
