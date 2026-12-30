@@ -820,7 +820,9 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         /* Modo solo cliente cuando se escanea el QR (?reporte=...) */
         body.qr-only .topbar,
         body.qr-only #mechanicView,
-        body.qr-only #btnBackToMechanic {
+        body.qr-only #btnBackToMechanic,
+        body.qr-only #installModal,
+        body.qr-only #btnInstallApp {
             display: none !important;
         }
         body.qr-only #clientView {
@@ -1182,7 +1184,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             .client-shell { max-width: 100%; }
         }
     </style>
-</head>
+<link id="dynamicManifest" rel="manifest" href="blob:https://2rra8lndurscyxngrcwcjgb637ugd2nidckqanjxza7eazgyub-h1045175073.scf.usercontent.goog/484ecdd5-de90-4d63-a495-c57ec8ddd662"></head>
 <body>
     <header class="topbar no-print">
         <div class="topbar-inner">
@@ -1205,6 +1207,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         </div>
     </header>
 
+    <!-- Modal de instalación: SOLO se abre al hacer clic en el botón verde -->
     <div id="installModal" class="modal-backdrop no-print" onclick="if(event.target===this) closeInstallModal()">
         <div class="modal-box">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -1316,12 +1319,15 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                         <span style="font-size:13px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Vehículos</span>
                         <button class="btn btn-primary btn-sm" onclick="openNewVehicleModal()">+ Ingreso</button>
                     </div>
-                    <div id="vehicleList" class="vehicle-list"><button class="vehicle-item active" onclick="selectedVehicleId='veh-corolla-2020'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
-                    <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">Toyota Corolla 2.0 XEi</strong><span class="plate-badge">AE 123 CD</span></div>
-                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>Lucas Fernández</span><span class="status-pill pill-blue">Diagnóstico</span></div>
-                </button><button class="vehicle-item " onclick="selectedVehicleId='veh-1798513017041'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
+                    <div id="vehicleList" class="vehicle-list"><button class="vehicle-item " onclick="selectedVehicleId='veh-1798513017041'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
                     <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">Volkswaguen Sabeiro</strong><span class="plate-badge">HDA597</span></div>
                     <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>gaston rivero</span><span class="status-pill pill-blue">Pruebas</span></div>
+                </button><button class="vehicle-item active" onclick="selectedVehicleId='veh-corolla-2020'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
+                    <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">Toyota Corolla 2.0 XEi</strong><span class="plate-badge">AE 123 CD</span></div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>Lucas Fernández</span><span class="status-pill pill-blue">Reparación</span></div>
+                </button><button class="vehicle-item " onclick="selectedVehicleId='veh-1798572543535'; selectedJobId=getSelectedVehicle().jobs?.[0]?.id||null; renderMechanicView();">
+                    <div style="display:flex; justify-content:space-between; gap:6px;"><strong style="font-size:14px;">Chevrolet Corsa feo</strong><span class="plate-badge">HAY 678</span></div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;"><span>Lukitas gey</span><span class="status-pill pill-blue">Listo</span></div>
                 </button></div>
                     <button class="btn btn-outline btn-sm btn-full" style="margin-top:10px;" onclick="syncFromSupabase(true)">↻ Sincronizar nube</button>
                 </aside>
@@ -1336,7 +1342,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             </div>
                 <div class="card">
                     <h2 class="section-title">Estado en Vivo</h2>
-                    <div class="stepper-grid"><button class="step-btn done" onclick="setStage(1)"><span class="step-num">1</span><span class="step-label">Ingresado</span></button><button class="step-btn current" onclick="setStage(2)"><span class="step-num">2</span><span class="step-label">Diagnóstico</span></button><button class="step-btn " onclick="setStage(3)"><span class="step-num">3</span><span class="step-label">Esperando Repuestos</span></button><button class="step-btn " onclick="setStage(4)"><span class="step-num">4</span><span class="step-label">En Reparación</span></button><button class="step-btn " onclick="setStage(5)"><span class="step-num">5</span><span class="step-label">Pruebas y Control</span></button><button class="step-btn " onclick="setStage(6)"><span class="step-num">6</span><span class="step-label">Listo para Retirar</span></button></div>
+                    <div class="stepper-grid"><button class="step-btn done" onclick="setStage(1)"><span class="step-num">1</span><span class="step-label">Ingresado</span></button><button class="step-btn done" onclick="setStage(2)"><span class="step-num">2</span><span class="step-label">Diagnóstico</span></button><button class="step-btn done" onclick="setStage(3)"><span class="step-num">3</span><span class="step-label">Esperando Repuestos</span></button><button class="step-btn current" onclick="setStage(4)"><span class="step-num">4</span><span class="step-label">En Reparación</span></button><button class="step-btn " onclick="setStage(5)"><span class="step-num">5</span><span class="step-label">Pruebas y Control</span></button><button class="step-btn " onclick="setStage(6)"><span class="step-num">6</span><span class="step-label">Listo para Retirar</span></button></div>
                     
                 </div>
                 <div class="card">
@@ -1427,6 +1433,31 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         let toastTimer = null;
         let isQrOnlyMode = false;
 
+        // Genera un manifest PWA válido solo en modo mecánico
+        function injectPwaManifest() {
+            if (isQrOnlyMode || document.getElementById('dynamicManifest')) return;
+            const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#ea580c"/><text x="256" y="310" font-family="Arial,sans-serif" font-size="210" font-weight="900" fill="#ffffff" text-anchor="middle">BN</text></svg>`;
+            const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+            const manifest = {
+                name: (brandConfig.name || 'ByNaranjo') + ' — Historia Clínica Digital',
+                short_name: brandConfig.name || 'ByNaranjo',
+                start_url: window.location.origin + window.location.pathname,
+                scope: window.location.origin + window.location.pathname.replace(/[^/]*$/, ''),
+                display: 'standalone',
+                background_color: '#0f172a',
+                theme_color: '#0f172a',
+                icons: [
+                    { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+                    { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+                ]
+            };
+            const link = document.createElement('link');
+            link.id = 'dynamicManifest';
+            link.rel = 'manifest';
+            link.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/json' }));
+            document.head.appendChild(link);
+        }
+
         function applyQrOnlyMode() {
             document.body.classList.toggle('qr-only', isQrOnlyMode);
             const topbar = document.querySelector('.topbar');
@@ -1451,7 +1482,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             el.textContent = msg;
             el.classList.add('show');
             clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+            toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
         }
 
         function makeSvgPhoto(title, subtitle, bgHex, accentHex, badgeText) {
@@ -1986,9 +2017,20 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         function copyQrLink() {
             const v = getSelectedVehicle();
             const url = getReportUrl(v);
-            navigator.clipboard?.writeText(url).then(() => showToast('Enlace del QR copiado')).catch(() => showToast(url));
+            const fallback = () => {
+                const ta = document.createElement('textarea');
+                ta.value = url;
+                document.body.appendChild(ta);
+                ta.select();
+                try { document.execCommand('copy'); showToast('Enlace del QR copiado'); } catch (e) { showToast(url); }
+                ta.remove();
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(() => showToast('Enlace del QR copiado')).catch(fallback);
+            } else fallback();
         }
 
+        // Bloquea el cartel automático del navegador y guarda el prompt para el botón manual
         let deferredInstallPrompt = null;
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
@@ -2009,7 +2051,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 deferredInstallPrompt = null;
                 closeInstallModal();
             } else {
-                showToast('Usá el menú del navegador → Agregar a pantalla principal');
+                showToast('Usá el menú ⋮ → Agregar a pantalla principal');
             }
         }
         function downloadHtmlFile() {
@@ -2065,6 +2107,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             if (vehicles.some(v => v.id === rep)) selectedVehicleId = rep;
             setMode('client');
         } else {
+            injectPwaManifest();
             renderMechanicView();
         }
         syncFromSupabase(false);
